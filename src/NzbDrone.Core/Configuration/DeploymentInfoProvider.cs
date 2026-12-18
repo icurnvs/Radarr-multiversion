@@ -68,6 +68,13 @@ namespace NzbDrone.Core.Configuration
                 }
             }
 
+            // An upstream binary cannot manage the fork's additional library files.
+            if (PackageUpdateMechanism == UpdateMechanism.BuiltIn)
+            {
+                PackageUpdateMechanism = UpdateMechanism.External;
+                PackageUpdateMechanismMessage = "Install a new build of the movie versions fork to update.";
+            }
+
             DefaultUpdateMechanism = PackageUpdateMechanism;
         }
 

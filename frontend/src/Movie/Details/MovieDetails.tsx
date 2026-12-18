@@ -44,7 +44,7 @@ import DeleteMovieModal from 'Movie/Delete/DeleteMovieModal';
 import EditMovieModal from 'Movie/Edit/EditMovieModal';
 import getMovieStatusDetails from 'Movie/getMovieStatusDetails';
 import MovieHistoryModal from 'Movie/History/MovieHistoryModal';
-import { Image, Statistics } from 'Movie/Movie';
+import { Image, MovieVersion, Statistics } from 'Movie/Movie';
 import MovieCollectionLabel from 'Movie/MovieCollectionLabel';
 import MovieGenres from 'Movie/MovieGenres';
 import MoviePoster from 'Movie/MoviePoster';
@@ -256,6 +256,7 @@ function MovieDetails({ movieId }: MovieDetailsProps) {
   const touchStart = useRef<number | null>(null);
   const [isOrganizeModalOpen, setIsOrganizeModalOpen] = useState(false);
   const [isManageMoviesModalOpen, setIsManageMoviesModalOpen] = useState(false);
+  const [searchVersion, setSearchVersion] = useState<MovieVersion>();
   const [isInteractiveSearchModalOpen, setIsInteractiveSearchModalOpen] =
     useState(false);
   const [isEditMovieModalOpen, setIsEditMovieModalOpen] = useState(false);
@@ -286,8 +287,14 @@ function MovieDetails({ movieId }: MovieDetailsProps) {
     setIsInteractiveSearchModalOpen(true);
   }, []);
 
+  const handleVersionSearchPress = useCallback((version: MovieVersion) => {
+    setSearchVersion(version);
+    setIsInteractiveSearchModalOpen(true);
+  }, []);
+
   const handleInteractiveSearchModalClose = useCallback(() => {
     setIsInteractiveSearchModalOpen(false);
+    setSearchVersion(undefined);
   }, []);
 
   const handleEditMoviePress = useCallback(() => {
@@ -575,7 +582,6 @@ function MovieDetails({ movieId }: MovieDetailsProps) {
 
           <PageToolbarButton
             label={translate('SearchMovie')}
-            isDisabled={movie.requiresVersionSelection}
             iconName={icons.SEARCH}
             isSpinning={isSearching}
             title={undefined}
@@ -584,7 +590,6 @@ function MovieDetails({ movieId }: MovieDetailsProps) {
 
           <PageToolbarButton
             label={translate('InteractiveSearch')}
-            isDisabled={movie.requiresVersionSelection}
             iconName={icons.INTERACTIVE}
             isSpinning={isSearching}
             title={undefined}
@@ -909,7 +914,11 @@ function MovieDetails({ movieId }: MovieDetailsProps) {
             </Alert>
           ) : null}
 
-          <MovieVersions key={id} movie={movie} />
+          <MovieVersions
+            key={id}
+            movie={movie}
+            onInteractiveSearch={handleVersionSearchPress}
+          />
 
           <FieldSet legend={translate('Files')}>
             <MovieFileEditorTable movieId={id} />
@@ -973,6 +982,7 @@ function MovieDetails({ movieId }: MovieDetailsProps) {
         <MovieInteractiveSearchModal
           isOpen={isInteractiveSearchModalOpen}
           movieId={id}
+          movieVersion={searchVersion}
           onModalClose={handleInteractiveSearchModalClose}
         />
       </PageContentBody>

@@ -12,6 +12,7 @@ import Table from 'Components/Table/Table';
 import TableBody from 'Components/Table/TableBody';
 import { align, icons, kinds, sortDirections } from 'Helpers/Props';
 import { SortDirection } from 'Helpers/Props/sortDirections';
+import useMovie from 'Movie/useMovie';
 import {
   fetchReleases,
   grabRelease,
@@ -140,6 +141,10 @@ function InteractiveSearch({ searchPayload }: InteractiveSearchProps) {
   );
 
   const dispatch = useDispatch();
+  const movie = useMovie(searchPayload.movieId);
+  const requiresVersion = !!(
+    searchPayload.movieVersionId || movie?.requiresVersionSelection
+  );
 
   const handleFilterSelect = useCallback(
     (selectedFilterKey: string | number) => {
@@ -231,7 +236,8 @@ function InteractiveSearch({ searchPayload }: InteractiveSearchProps) {
             {items.map((item) => {
               return (
                 <InteractiveSearchRow
-                  key={`${item.indexerId}-${item.guid}`}
+                  key={`${item.indexerId}:${item.movieVersionId}:${item.movieVersionRevision}:${item.guid}`}
+                  requiresVersion={requiresVersion}
                   {...item}
                   searchPayload={searchPayload}
                   onGrabPress={handleGrabPress}

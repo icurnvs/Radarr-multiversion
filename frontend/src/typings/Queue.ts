@@ -44,6 +44,10 @@ interface Queue extends ModelBase {
   outputPath: string;
   movieHasFile: boolean;
   movieId?: number;
+  movieVersionId?: number;
+  movieVersionRevision?: number;
+  movieVersionLabel?: string;
+  downloadClientId?: number;
   downloadClientHasPostImportCategory: boolean;
   movie?: Movie;
 }

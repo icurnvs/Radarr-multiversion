@@ -39,6 +39,9 @@ interface OverrideMatchModalContentProps {
   title: string;
   guid: string;
   movieId?: number;
+  movieVersionId?: number;
+  movieVersionRevision?: number;
+  movieVersionLabel?: string;
   languages: Language[];
   quality: QualityModel;
   protocol: DownloadProtocol;
@@ -53,6 +56,9 @@ function OverrideMatchModalContent(props: OverrideMatchModalContentProps) {
     indexerId,
     title,
     guid,
+    movieVersionId,
+    movieVersionRevision,
+    movieVersionLabel,
     protocol,
     isGrabbing,
     grabError,
@@ -136,7 +142,7 @@ function OverrideMatchModalContent(props: OverrideMatchModalContentProps) {
     } else if (!quality) {
       setError(translate('OverrideGrabNoQuality'));
       return;
-    } else if (!languages.length) {
+    } else if (!movieVersionId && !languages.length) {
       setError(translate('OverrideGrabNoLanguage'));
       return;
     }
@@ -146,16 +152,18 @@ function OverrideMatchModalContent(props: OverrideMatchModalContentProps) {
         indexerId,
         guid,
         movieId,
-        quality,
-        languages,
+        movieVersionId,
+        movieVersionRevision,
         downloadClientId,
-        shouldOverride: true,
+        ...(movieVersionId ? {} : { quality, languages, shouldOverride: true }),
       })
     );
   }, [
     indexerId,
     guid,
     movieId,
+    movieVersionId,
+    movieVersionRevision,
     quality,
     languages,
     downloadClientId,
@@ -180,17 +188,27 @@ function OverrideMatchModalContent(props: OverrideMatchModalContentProps) {
   return (
     <ModalContent onModalClose={onModalClose}>
       <ModalHeader>
-        {translate('OverrideGrabModalTitle', { title })}
+        {movieVersionId
+          ? title
+          : translate('OverrideGrabModalTitle', { title })}
       </ModalHeader>
 
       <ModalBody>
         <DescriptionList>
+          {movieVersionLabel ? (
+            <DescriptionListItem
+              className={styles.item}
+              title={translate('Version')}
+              data={movieVersionLabel}
+            />
+          ) : null}
           <DescriptionListItem
             className={styles.item}
             title={translate('Movie')}
             data={
               <OverrideMatchData
                 value={movie?.title}
+                isDisabled={!!movieVersionId}
                 onPress={onSelectMoviePress}
               />
             }
@@ -204,6 +222,7 @@ function OverrideMatchModalContent(props: OverrideMatchModalContentProps) {
                 value={
                   <MovieQuality className={styles.label} quality={quality} />
                 }
+                isDisabled={!!movieVersionId}
                 onPress={onSelectQualityPress}
               />
             }
@@ -220,6 +239,7 @@ function OverrideMatchModalContent(props: OverrideMatchModalContentProps) {
                     languages={languages}
                   />
                 }
+                isDisabled={!!movieVersionId}
                 onPress={onSelectLanguagesPress}
               />
             }

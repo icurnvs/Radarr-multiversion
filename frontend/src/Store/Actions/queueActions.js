@@ -56,6 +56,7 @@ export const defaultState = {
     error: null,
     items: [],
     isGrabbing: false,
+    grabError: null,
     isRemoving: false,
 
     columns: [
@@ -329,7 +330,10 @@ export const actionHandlers = handleThunks({
   [GRAB_QUEUE_ITEM]: function(getState, payload, dispatch) {
     const id = payload.id;
 
-    dispatch(updateItem({ section: paged, id, isGrabbing: true }));
+    dispatch(batchActions([
+      set({ section: paged, grabError: null }),
+      updateItem({ section: paged, id, isGrabbing: true, grabError: null })
+    ]));
 
     const promise = createAjaxRequest({
       url: `/queue/grab/${id}`,
@@ -349,12 +353,10 @@ export const actionHandlers = handleThunks({
     });
 
     promise.fail((xhr) => {
-      dispatch(updateItem({
-        section: paged,
-        id,
-        isGrabbing: false,
-        grabError: xhr
-      }));
+      dispatch(batchActions([
+        updateItem({ section: paged, id, isGrabbing: false, grabError: xhr }),
+        set({ section: paged, grabError: xhr })
+      ]));
     });
   },
 
@@ -372,7 +374,8 @@ export const actionHandlers = handleThunks({
 
       set({
         section: paged,
-        isGrabbing: true
+        isGrabbing: true,
+        grabError: null
       })
     ]));
 
@@ -415,7 +418,7 @@ export const actionHandlers = handleThunks({
           });
         }),
 
-        set({ section: paged, isGrabbing: false })
+        set({ section: paged, isGrabbing: false, grabError: xhr })
       ]));
     });
   },

@@ -16,6 +16,10 @@ namespace Radarr.Api.V3.Indexers
     public class ReleaseResource : RestResource
     {
         public string Guid { get; set; }
+        public int? MovieVersionId { get; set; }
+        public int? MovieVersionRevision { get; set; }
+        public string MovieVersionLabel { get; set; }
+        public string MovieVersionMatchReason { get; set; }
         public QualityModel Quality { get; set; }
         public List<CustomFormatResource> CustomFormats { get; set; }
         public int CustomFormatScore { get; set; }
@@ -85,6 +89,10 @@ namespace Radarr.Api.V3.Indexers
             return new ReleaseResource
             {
                 Guid = releaseInfo.Guid,
+                MovieVersionId = remoteMovie.MovieVersionId,
+                MovieVersionRevision = remoteMovie.MovieVersionRevision,
+                MovieVersionLabel = remoteMovie.MovieVersionLabel,
+                MovieVersionMatchReason = remoteMovie.MovieVersionMatchReason,
                 Quality = parsedMovieInfo.Quality,
                 CustomFormats = remoteMovie.CustomFormats.ToResource(false),
                 CustomFormatScore = remoteMovie.CustomFormatScore,
@@ -113,7 +121,7 @@ namespace Radarr.Api.V3.Indexers
                 DownloadUrl = releaseInfo.DownloadUrl,
                 InfoUrl = releaseInfo.InfoUrl,
                 MovieRequested = remoteMovie.MovieRequested,
-                DownloadAllowed = remoteMovie.DownloadAllowed,
+                DownloadAllowed = remoteMovie.DownloadAllowed && (!remoteMovie.MovieVersionId.HasValue || model.Approved),
                 Edition = parsedMovieInfo.Edition,
 
                 // ReleaseWeight

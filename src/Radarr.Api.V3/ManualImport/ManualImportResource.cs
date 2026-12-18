@@ -29,6 +29,7 @@ namespace Radarr.Api.V3.ManualImport
         public List<Language> Languages { get; set; }
         public int QualityWeight { get; set; }
         public string DownloadId { get; set; }
+        public int? DownloadClientId { get; set; }
         public List<CustomFormatResource> CustomFormats { get; set; }
         public int CustomFormatScore { get; set; }
         public int IndexerFlags { get; set; }
@@ -68,8 +69,8 @@ namespace Radarr.Api.V3.ManualImport
                 Movie = model.Movie.ToResource(0),
                 MovieFileId = model.MovieFileId,
                 MovieVersionId = version?.Id,
-                MovieVersionRevision = version?.Revision,
-                ExpectedMovieFileId = version == null ? null : version.MovieFileId ?? 0,
+                MovieVersionRevision = model.MovieVersionRevision ?? version?.Revision,
+                ExpectedMovieFileId = version == null ? null : model.ExpectedMovieFileId ?? version.MovieFileId ?? 0,
                 ReleaseGroup = model.ReleaseGroup,
                 Quality = model.Quality,
                 Languages = model.Languages,
@@ -78,6 +79,7 @@ namespace Radarr.Api.V3.ManualImport
 
                 // QualityWeight
                 DownloadId = model.DownloadId,
+                DownloadClientId = model.DownloadClientId,
                 IndexerFlags = model.IndexerFlags,
                 Rejections = model.Rejections.Select(r => r.ToResource())
             };

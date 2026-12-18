@@ -1,17 +1,22 @@
 import React, { SyntheticEvent, useCallback, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import AppState from 'App/State/AppState';
+import * as commandNames from 'Commands/commandNames';
 import Alert from 'Components/Alert';
 import FieldSet from 'Components/FieldSet';
 import SelectInput from 'Components/Form/SelectInput';
 import Label from 'Components/Label';
 import Button from 'Components/Link/Button';
+import SpinnerButton from 'Components/Link/SpinnerButton';
 import ConfirmModal from 'Components/Modal/ConfirmModal';
 import { kinds, sizes } from 'Helpers/Props';
 import Movie, { MovieVersion } from 'Movie/Movie';
 import QualityProfileName from 'Settings/Profiles/Quality/QualityProfileName';
+import { executeCommand } from 'Store/Actions/commandActions';
 import { fetchMovies } from 'Store/Actions/movieActions';
 import { fetchMovieFiles } from 'Store/Actions/movieFileActions';
+import createCommandsSelector from 'Store/Selectors/createCommandsSelector';
+import { findCommand, isCommandExecuting } from 'Utilities/Command';
 import translate from 'Utilities/String/translate';
 import VersionEditor, { describeVersion } from './VersionEditor';
 import styles from './MovieVersions.css';
@@ -40,7 +45,13 @@ async function writeVersion(method: string, path: string, body?: object) {
   }
 }
 
-function MovieVersions({ movie }: { movie: Movie }) {
+interface MovieVersionsProps {
+  movie: Movie;
+  onInteractiveSearch(version: MovieVersion): void;
+}
+
+function MovieVersions({ movie, onInteractiveSearch }: MovieVersionsProps) {
+  const commands = useSelector(createCommandsSelector());
   const dispatch = useDispatch();
   const files = useSelector((state: AppState) => state.movieFiles.items);
   const [editing, setEditing] = useState<MovieVersion | null | undefined>();
@@ -159,6 +170,19 @@ function MovieVersions({ movie }: { movie: Movie }) {
         return;
       }
       switch (event.currentTarget.getAttribute('data-action')) {
+        case 'search':
+          dispatch(
+            executeCommand({
+              name: commandNames.MOVIE_SEARCH,
+              movieIds: [movie.id],
+              movieVersionId: v.id,
+              movieVersionRevision: v.revision,
+            })
+          );
+          break;
+        case 'interactive':
+          onInteractiveSearch(v);
+          break;
         case 'edit':
           setError('');
           setEditing(v);
@@ -191,7 +215,7 @@ function MovieVersions({ movie }: { movie: Movie }) {
           break;
       }
     },
-    [movie.versions, assign]
+    [movie.id, movie.versions, assign, dispatch, onInteractiveSearch]
   );
 
   return (
@@ -205,7 +229,7 @@ function MovieVersions({ movie }: { movie: Movie }) {
             })}
           </strong>
           {movie.requiresVersionSelection ? (
-            <div>{translate('VersionManualOnly')}</div>
+            <div>{translate('VersionSearchHelp')}</div>
           ) : null}
         </div>
         <Button kind={kinds.PRIMARY} isDisabled={busy} onPress={add}>
@@ -216,6 +240,13 @@ function MovieVersions({ movie }: { movie: Movie }) {
         <Alert kind={kinds.DANGER}>{error}</Alert>
       ) : null}
       {versions.map((v) => {
+        const searching = isCommandExecuting(
+          findCommand(commands, {
+            name: commandNames.MOVIE_SEARCH,
+            movieIds: [movie.id],
+            movieVersionId: v.id,
+          })
+        );
         const fileKind = v.movieFileId ? kinds.SUCCESS : kinds.DEFAULT;
         const fileState = v.movieFileId ? 'Downloaded' : 'Missing';
         return (
@@ -264,6 +295,31 @@ function MovieVersions({ movie }: { movie: Movie }) {
               )}
             </div>
             <div className={styles.actions}>
+              {movie.requiresVersionSelection && !v.needsReview ? (
+                <>
+                  <SpinnerButton
+                    size={sizes.SMALL}
+                    isSpinning={searching}
+                    isDisabled={
+                      busy || searching || !v.monitored || !movie.monitored
+                    }
+                    data-version={v.id}
+                    data-action="search"
+                    onPress={onAction}
+                  >
+                    {translate('AutomaticSearch')}
+                  </SpinnerButton>
+                  <Button
+                    size={sizes.SMALL}
+                    isDisabled={busy}
+                    data-version={v.id}
+                    data-action="interactive"
+                    onPress={onAction}
+                  >
+                    {translate('InteractiveSearch')}
+                  </Button>
+                </>
+              ) : null}
               {v.needsReview && v.movieFileId ? (
                 <Button
                   size={sizes.SMALL}

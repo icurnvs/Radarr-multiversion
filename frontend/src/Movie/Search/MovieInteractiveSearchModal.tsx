@@ -18,6 +18,7 @@ interface MovieInteractiveSearchModalProps
 function MovieInteractiveSearchModal({
   isOpen,
   movieId,
+  movieVersion,
   onModalClose,
 }: MovieInteractiveSearchModalProps) {
   const dispatch = useDispatch();
@@ -38,6 +39,7 @@ function MovieInteractiveSearchModal({
     >
       <MovieInteractiveSearchModalContent
         movieId={movieId}
+        movieVersion={movieVersion}
         onModalClose={handleModalClose}
       />
     </Modal>

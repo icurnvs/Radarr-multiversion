@@ -14,6 +14,7 @@ using NzbDrone.Core.MediaFiles;
 using NzbDrone.Core.Movies;
 using NzbDrone.Core.Qualities;
 using NzbDrone.Integration.Test.Client;
+using Radarr.Api.V3.Indexers;
 using Radarr.Api.V3.MovieFiles;
 using Radarr.Api.V3.Movies;
 using RestSharp;
@@ -41,6 +42,21 @@ namespace NzbDrone.Integration.Test.ApiTests
                 Resolution = 1080,
                 QualityProfileId = profileId
             });
+
+            // No indexers are configured. A valid scoped search should be empty while a
+            // foreign target, an incomplete selection and stale selections must fail.
+            var scoped = new Dictionary<string, object>(query)
+            {
+                ["movieVersionId"] = alternative.Id,
+                ["movieVersionRevision"] = alternative.Revision
+            };
+            Releases.All(scoped).Should().BeEmpty();
+            var missingRevision = Releases.BuildRequest($"?movieId={movie.Id}&movieVersionId={alternative.Id}");
+            Releases.Get<object>(missingRevision, HttpStatusCode.BadRequest);
+            var unknownVersion = Releases.BuildRequest($"?movieId={movie.Id}&movieVersionId=99999&movieVersionRevision=1");
+            Releases.Get<object>(unknownVersion, HttpStatusCode.Conflict);
+            Releases.InvalidPost(new ReleaseResource { IndexerId = 1, Guid = "sample", MovieVersionId = alternative.Id });
+
             var initial = files.All(query).OrderBy(f => f.Id).ToList();
             initial.Should().HaveCount(2);
             initial.Should().OnlyContain(f => !f.MovieVersionId.HasValue);
@@ -62,6 +78,9 @@ namespace NzbDrone.Integration.Test.ApiTests
             versions.Put<object>(Assign(primary, initial[1].Id), HttpStatusCode.Conflict);
             versions.Put<object>(Assign(alternative, initial[0].Id), HttpStatusCode.Conflict);
             var secondary = versions.Put<MovieVersionResource>(Assign(alternative, initial[1].Id), HttpStatusCode.OK);
+
+            var stale = Releases.BuildRequest($"?movieId={movie.Id}&movieVersionId={alternative.Id}&movieVersionRevision={alternative.Revision}");
+            Releases.Get<object>(stale, HttpStatusCode.Conflict);
 
             secondary.Presentation = "IMAX";
             var edit = versions.BuildRequest(secondary.Id.ToString());

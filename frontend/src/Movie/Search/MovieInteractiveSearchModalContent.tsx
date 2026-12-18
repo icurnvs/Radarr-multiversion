@@ -7,7 +7,7 @@ import ModalFooter from 'Components/Modal/ModalFooter';
 import ModalHeader from 'Components/Modal/ModalHeader';
 import { scrollDirections } from 'Helpers/Props';
 import InteractiveSearch from 'InteractiveSearch/InteractiveSearch';
-import Movie from 'Movie/Movie';
+import Movie, { MovieVersion } from 'Movie/Movie';
 import useMovie from 'Movie/useMovie';
 import {
   cancelFetchReleases,
@@ -17,11 +17,13 @@ import translate from 'Utilities/String/translate';
 
 export interface MovieInteractiveSearchModalContentProps {
   movieId: number;
+  movieVersion?: MovieVersion;
   onModalClose(): void;
 }
 
 function MovieInteractiveSearchModalContent({
   movieId,
+  movieVersion,
   onModalClose,
 }: MovieInteractiveSearchModalContentProps) {
   const dispatch = useDispatch();
@@ -45,10 +47,21 @@ function MovieInteractiveSearchModalContent({
               title: movieTitle,
             })
           : translate('InteractiveSearchModalHeader')}
+        {movieVersion ? ` — ${movieVersion.label}` : null}
       </ModalHeader>
 
       <ModalBody scrollDirection={scrollDirections.BOTH}>
-        <InteractiveSearch searchPayload={{ movieId }} />
+        <InteractiveSearch
+          searchPayload={
+            movieVersion
+              ? {
+                  movieId,
+                  movieVersionId: movieVersion.id,
+                  movieVersionRevision: movieVersion.revision,
+                }
+              : { movieId }
+          }
+        />
       </ModalBody>
 
       <ModalFooter>

@@ -92,7 +92,7 @@ namespace Radarr.Api.V3.Queue
             }
 
             Remove(trackedDownload, removeFromClient, blocklist, skipRedownload, changeCategory);
-            _trackedDownloadService.StopTracking(trackedDownload.DownloadItem.DownloadId);
+            _trackedDownloadService.StopTracking(trackedDownload.DownloadItem.DownloadId, trackedDownload.DownloadClient);
 
             return TypedResults.Ok();
         }
@@ -101,7 +101,6 @@ namespace Radarr.Api.V3.Queue
         [Consumes("application/json")]
         public Ok<object> RemoveMany([FromBody] QueueBulkResource resource, [FromQuery] bool removeFromClient = true, [FromQuery] bool blocklist = false, [FromQuery] bool skipRedownload = false, [FromQuery] bool changeCategory = false)
         {
-            var trackedDownloadIds = new List<string>();
             var pendingToRemove = new List<NzbDrone.Core.Queue.Queue>();
             var trackedToRemove = new List<TrackedDownload>();
 
@@ -128,13 +127,13 @@ namespace Radarr.Api.V3.Queue
                 Remove(pendingRelease, blocklist);
             }
 
-            foreach (var trackedDownload in trackedToRemove.DistinctBy(t => t.DownloadItem.DownloadId))
+            var distinctDownloads = trackedToRemove.DistinctBy(t => (t.DownloadClient, t.DownloadItem.DownloadId)).ToList();
+            foreach (var trackedDownload in distinctDownloads)
             {
                 Remove(trackedDownload, removeFromClient, blocklist, skipRedownload, changeCategory);
-                trackedDownloadIds.Add(trackedDownload.DownloadItem.DownloadId);
             }
 
-            _trackedDownloadService.StopTracking(trackedDownloadIds);
+            _trackedDownloadService.StopTracking(distinctDownloads);
 
             return TypedResults.Ok<object>(new { });
         }
@@ -371,7 +370,7 @@ namespace Radarr.Api.V3.Queue
                 throw new NotFoundException();
             }
 
-            var trackedDownload = _trackedDownloadService.Find(queueItem.DownloadId);
+            var trackedDownload = _trackedDownloadService.Find(queueItem.DownloadId, queueItem.DownloadClientId);
 
             if (trackedDownload == null)
             {

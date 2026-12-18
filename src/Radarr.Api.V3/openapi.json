@@ -4112,6 +4112,14 @@
               "type": "boolean",
               "default": true
             }
+          },
+          {
+            "name": "downloadClientId",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
           }
         ],
         "responses": {
@@ -6927,6 +6935,9 @@
           },
           "404": {
             "description": "Not Found"
+          },
+          "409": {
+            "description": "The movie version has changed, requires review or is no longer eligible."
           }
         }
       },
@@ -6937,6 +6948,23 @@
         "parameters": [
           {
             "name": "movieId",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "movieVersionId",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "Scope the preview to this version. Supply its current movieVersionRevision with the ID."
+          },
+          {
+            "name": "movieVersionRevision",
             "in": "query",
             "schema": {
               "type": "integer",
@@ -6960,6 +6988,9 @@
           },
           "400": {
             "description": "Bad Request"
+          },
+          "409": {
+            "description": "The movie version has changed, requires review or is no longer eligible."
           }
         }
       }
@@ -10498,6 +10529,11 @@
             "type": "string",
             "nullable": true
           },
+          "downloadClientId": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
           "customFormats": {
             "type": "array",
             "items": {
@@ -10594,6 +10630,11 @@
           },
           "downloadId": {
             "type": "string",
+            "nullable": true
+          },
+          "downloadClientId": {
+            "type": "integer",
+            "format": "int32",
             "nullable": true
           },
           "customFormats": {
@@ -12472,6 +12513,24 @@
             "format": "int32",
             "nullable": true
           },
+          "movieVersionId": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "movieVersionRevision": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "movieVersionLabel": {
+            "type": "string",
+            "nullable": true
+          },
+          "downloadClientId": {
+            "type": "integer",
+            "format": "int32"
+          },
           "movie": {
             "$ref": "#/components/schemas/MovieResource"
           },
@@ -12759,6 +12818,24 @@
             "format": "int32"
           },
           "guid": {
+            "type": "string",
+            "nullable": true
+          },
+          "movieVersionId": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "movieVersionRevision": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "movieVersionLabel": {
+            "type": "string",
+            "nullable": true
+          },
+          "movieVersionMatchReason": {
             "type": "string",
             "nullable": true
           },

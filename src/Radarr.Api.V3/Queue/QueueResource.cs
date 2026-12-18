@@ -15,6 +15,10 @@ namespace Radarr.Api.V3.Queue
     public class QueueResource : RestResource
     {
         public int? MovieId { get; set; }
+        public int? MovieVersionId { get; set; }
+        public int? MovieVersionRevision { get; set; }
+        public string MovieVersionLabel { get; set; }
+        public int DownloadClientId { get; set; }
         public MovieResource Movie { get; set; }
         public List<Language> Languages { get; set; }
         public QualityModel Quality { get; set; }
@@ -58,12 +62,18 @@ namespace Radarr.Api.V3.Queue
             }
 
             var customFormats = model.RemoteMovie?.CustomFormats;
-            var customFormatScore = model.Movie?.QualityProfile?.CalculateCustomFormatScore(customFormats) ?? 0;
+            var target = model.Movie?.Versions.SingleOrDefault(v => v.Id == model.RemoteMovie?.MovieVersionId);
+            var profile = target?.QualityProfile ?? model.Movie?.QualityProfile;
+            var customFormatScore = profile?.CalculateCustomFormatScore(customFormats) ?? 0;
 
             return new QueueResource
             {
                 Id = model.Id,
                 MovieId = model.Movie?.Id,
+                MovieVersionId = model.RemoteMovie?.MovieVersionId,
+                MovieVersionRevision = model.RemoteMovie?.MovieVersionRevision,
+                MovieVersionLabel = model.RemoteMovie?.MovieVersionLabel ?? target?.Label,
+                DownloadClientId = model.DownloadClientId,
                 Movie = includeMovie && model.Movie != null ? model.Movie.ToResource(0) : null,
                 Languages = model.Languages,
                 Quality = model.Quality,

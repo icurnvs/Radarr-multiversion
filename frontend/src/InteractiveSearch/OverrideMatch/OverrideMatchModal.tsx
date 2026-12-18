@@ -12,6 +12,9 @@ interface OverrideMatchModalProps {
   indexerId: number;
   guid: string;
   movieId?: number;
+  movieVersionId?: number;
+  movieVersionRevision?: number;
+  movieVersionLabel?: string;
   languages: Language[];
   quality: QualityModel;
   protocol: DownloadProtocol;
@@ -26,6 +29,9 @@ function OverrideMatchModal(props: OverrideMatchModalProps) {
     title,
     indexerId,
     guid,
+    movieVersionId,
+    movieVersionRevision,
+    movieVersionLabel,
     movieId,
     languages,
     quality,
@@ -42,6 +48,9 @@ function OverrideMatchModal(props: OverrideMatchModalProps) {
         indexerId={indexerId}
         guid={guid}
         movieId={movieId}
+        movieVersionId={movieVersionId}
+        movieVersionRevision={movieVersionRevision}
+        movieVersionLabel={movieVersionLabel}
         languages={languages}
         quality={quality}
         protocol={protocol}

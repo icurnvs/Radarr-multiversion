@@ -2,6 +2,7 @@ import React, { useCallback, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import ProtocolLabel from 'Activity/Queue/ProtocolLabel';
 import { Error } from 'App/State/AppSectionState';
+import Label from 'Components/Label';
 import IconButton from 'Components/Link/IconButton';
 import SpinnerIconButton from 'Components/Link/SpinnerIconButton';
 import ProgressBar from 'Components/ProgressBar';
@@ -32,6 +33,7 @@ import {
 } from 'typings/Queue';
 import formatBytes from 'Utilities/Number/formatBytes';
 import formatCustomFormatScore from 'Utilities/Number/formatCustomFormatScore';
+import getErrorMessage from 'Utilities/Object/getErrorMessage';
 import translate from 'Utilities/String/translate';
 import QueueStatusCell from './QueueStatusCell';
 import RemoveQueueItemModal, { RemovePressProps } from './RemoveQueueItemModal';
@@ -41,7 +43,9 @@ import styles from './QueueRow.css';
 interface QueueRowProps {
   id: number;
   movieId?: number;
+  movieVersionLabel?: string;
   downloadId?: string;
+  downloadClientId?: number;
   title: string;
   status: string;
   trackedDownloadStatus?: QueueTrackedDownloadStatus;
@@ -75,7 +79,9 @@ function QueueRow(props: QueueRowProps) {
   const {
     id,
     movieId,
+    movieVersionLabel,
     downloadId,
+    downloadClientId,
     title,
     status,
     trackedDownloadStatus,
@@ -196,6 +202,11 @@ function QueueRow(props: QueueRowProps) {
               ) : (
                 title
               )}
+              {movieVersionLabel ? (
+                <div>
+                  <Label>{movieVersionLabel}</Label>
+                </div>
+              ) : null}
             </TableRowCell>
           );
         }
@@ -320,6 +331,11 @@ function QueueRow(props: QueueRowProps) {
                 <SpinnerIconButton
                   name={icons.DOWNLOAD}
                   kind={grabError ? kinds.DANGER : kinds.DEFAULT}
+                  title={
+                    grabError
+                      ? getErrorMessage(grabError, translate('QueueGrabError'))
+                      : translate('AddToDownloadQueue')
+                  }
                   isSpinning={isGrabbing}
                   onPress={handleGrabPress}
                 />
@@ -341,6 +357,7 @@ function QueueRow(props: QueueRowProps) {
       <InteractiveImportModal
         isOpen={isInteractiveImportModalOpen}
         downloadId={downloadId}
+        downloadClientId={downloadClientId}
         modalTitle={title}
         onModalClose={handleInteractiveImportModalClose}
       />

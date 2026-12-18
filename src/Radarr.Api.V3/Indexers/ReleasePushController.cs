@@ -10,10 +10,12 @@ using NzbDrone.Common.Extensions;
 using NzbDrone.Core.Datastore;
 using NzbDrone.Core.DecisionEngine;
 using NzbDrone.Core.Download;
+using NzbDrone.Core.Exceptions;
 using NzbDrone.Core.Indexers;
 using NzbDrone.Core.Parser.Model;
 using NzbDrone.Core.Profiles.Qualities;
 using Radarr.Http;
+using HttpStatusCode = System.Net.HttpStatusCode;
 
 namespace Radarr.Api.V3.Indexers
 {
@@ -56,32 +58,49 @@ namespace Radarr.Api.V3.Indexers
             _logger.Info("Release pushed: {0} - {1}", release.Title, release.DownloadUrl ?? release.MagnetUrl);
 
             ValidateResource(release);
+            ValidateVersionPair(release.MovieVersionId, release.MovieVersionRevision);
 
             var info = release.ToModel();
 
-            info.Guid = "PUSH-" + info.DownloadUrl;
+            info.Guid = "PUSH-" + (info.DownloadUrl.IsNullOrWhiteSpace() ? release.MagnetUrl : info.DownloadUrl);
 
             ResolveIndexer(info);
 
             var downloadClientId = ResolveDownloadClientId(release);
 
-            DownloadDecision decision;
-
             lock (PushLock)
             {
                 var decisions = _downloadDecisionMaker.GetRssDecision(new List<ReleaseInfo> { info }, true);
+                if (!decisions.Any(d => d.RemoteMovie.ParsedMovieInfo != null))
+                {
+                    throw new ValidationException(new List<ValidationFailure> { new("Title", "Unable to parse", release.Title) });
+                }
 
-                decision = decisions.FirstOrDefault();
+                // A push is one physical release. Evaluate every version before choosing its owner.
+                // Explicit intent narrows the set and can never redirect a rejected match.
+                var candidates = decisions.Where(d => !release.MovieId.HasValue || d.RemoteMovie.Movie?.Id == release.MovieId)
+                    .Where(d => !release.MovieVersionId.HasValue ||
+                        (d.RemoteMovie.MovieVersionId == release.MovieVersionId && d.RemoteMovie.MovieVersionRevision == release.MovieVersionRevision))
+                    .ToList();
+                if (candidates.Count == 0)
+                {
+                    throw new NzbDroneClientException(HttpStatusCode.Conflict, "The pushed release does not match the requested movie version and revision.");
+                }
 
-                _downloadDecisionProcessor.ProcessDecision(decision, downloadClientId).GetAwaiter().GetResult();
+                var eligible = candidates.Where(d => d.RemoteMovie.Movie != null && (d.Approved || d.TemporarilyRejected)).ToList();
+                if (eligible.Select(d => (d.RemoteMovie.Movie.Id, d.RemoteMovie.MovieVersionId)).Distinct().Count() > 1)
+                {
+                    throw new NzbDroneClientException(HttpStatusCode.Conflict, "Several versions match this release. Select one explicitly before downloading.");
+                }
+
+                var winner = eligible.OrderByDescending(d => d.Approved).FirstOrDefault();
+                if (winner != null)
+                {
+                    _downloadDecisionProcessor.ProcessDecision(winner, downloadClientId).GetAwaiter().GetResult();
+                }
+
+                return TypedResults.Ok(MapDecisions(candidates));
             }
-
-            if (decision?.RemoteMovie.ParsedMovieInfo == null)
-            {
-                throw new ValidationException(new List<ValidationFailure> { new("Title", "Unable to parse", release.Title) });
-            }
-
-            return TypedResults.Ok(MapDecisions(new[] { decision }));
         }
 
         private void ResolveIndexer(ReleaseInfo release)

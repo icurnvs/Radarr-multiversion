@@ -26,14 +26,14 @@ namespace Radarr.Api.V3.ManualImport
 
         [HttpGet]
         [Produces("application/json")]
-        public Ok<List<ManualImportResource>> GetMediaFiles(string folder, string downloadId, int? movieId, bool filterExistingFiles = true)
+        public Ok<List<ManualImportResource>> GetMediaFiles(string folder, string downloadId, int? movieId, bool filterExistingFiles = true, int? downloadClientId = null)
         {
             if (movieId.HasValue && downloadId.IsNullOrWhiteSpace())
             {
                 return TypedResults.Ok(_manualImportService.GetMediaFiles(movieId.Value).ToResource().Select(AddQualityWeight).ToList());
             }
 
-            return TypedResults.Ok(_manualImportService.GetMediaFiles(folder, downloadId, movieId, filterExistingFiles).ToResource().Select(AddQualityWeight).ToList());
+            return TypedResults.Ok(_manualImportService.GetMediaFiles(folder, downloadId, movieId, filterExistingFiles, downloadClientId).ToResource().Select(AddQualityWeight).ToList());
         }
 
         [HttpPost]
@@ -57,7 +57,8 @@ namespace Radarr.Api.V3.ManualImport
                     item.IndexerFlags,
                     item.MovieVersionId,
                     item.MovieVersionRevision,
-                    item.ExpectedMovieFileId);
+                    item.ExpectedMovieFileId,
+                    item.DownloadClientId);
 
                 item.Movie = processedItem.Movie.ToResource(0);
                 item.IndexerFlags = processedItem.IndexerFlags;

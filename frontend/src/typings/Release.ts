@@ -5,6 +5,10 @@ import CustomFormat from 'typings/CustomFormat';
 
 interface Release {
   guid: string;
+  movieVersionId?: number;
+  movieVersionRevision?: number;
+  movieVersionLabel?: string;
+  movieVersionMatchReason?: string;
   protocol: DownloadProtocol;
   age: number;
   ageHours: number;

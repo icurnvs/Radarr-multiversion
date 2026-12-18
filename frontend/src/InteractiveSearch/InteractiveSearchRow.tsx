@@ -2,6 +2,7 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { useSelector } from 'react-redux';
 import ProtocolLabel from 'Activity/Queue/ProtocolLabel';
 import Icon from 'Components/Icon';
+import Label from 'Components/Label';
 import Link from 'Components/Link/Link';
 import SpinnerIconButton from 'Components/Link/SpinnerIconButton';
 import ConfirmModal from 'Components/Modal/ConfirmModal';
@@ -71,6 +72,7 @@ function getDownloadTooltip(
 
 interface InteractiveSearchRowProps extends Release {
   searchPayload: InteractiveSearchPayload;
+  requiresVersion: boolean;
   onGrabPress(...args: unknown[]): void;
 }
 
@@ -78,6 +80,11 @@ function InteractiveSearchRow(props: InteractiveSearchRowProps) {
   const {
     guid,
     indexerId,
+    movieVersionId,
+    movieVersionRevision,
+    movieVersionLabel,
+    movieVersionMatchReason,
+    requiresVersion,
     protocol,
     age,
     ageHours,
@@ -120,11 +127,25 @@ function InteractiveSearchRow(props: InteractiveSearchRowProps) {
     );
   }, [rejections]);
 
+  const versioned = requiresVersion || !!movieVersionId;
+  const blocked =
+    versioned &&
+    (!movieVersionId ||
+      !movieVersionRevision ||
+      !downloadAllowed ||
+      !!rejections.length);
+  const reason =
+    (blocked && rejections[0]) ||
+    movieVersionMatchReason ||
+    (!movieVersionId && versioned ? translate('VersionSearchNoMatch') : '');
   const onGrabPressWrapper = useCallback(() => {
     if (downloadAllowed) {
       onGrabPress({
         guid,
         indexerId,
+        movieVersionId,
+        movieVersionRevision,
+        movieId: movieVersionId ? searchPayload.movieId : undefined,
       });
 
       return;
@@ -134,6 +155,9 @@ function InteractiveSearchRow(props: InteractiveSearchRowProps) {
   }, [
     guid,
     indexerId,
+    movieVersionId,
+    movieVersionRevision,
+    searchPayload.movieId,
     downloadAllowed,
     onGrabPress,
     setIsConfirmGrabModalOpen,
@@ -182,6 +206,12 @@ function InteractiveSearchRow(props: InteractiveSearchRowProps) {
             {title}
           </Link>
         </div>
+        {versioned ? (
+          <div>
+            {movieVersionLabel ? <Label>{movieVersionLabel}</Label> : null}{' '}
+            {reason}
+          </div>
+        ) : null}
       </TableRowCell>
 
       <TableRowCell className={styles.indexer}>{indexer}</TableRowCell>
@@ -301,14 +331,22 @@ function InteractiveSearchRow(props: InteractiveSearchRowProps) {
         <SpinnerIconButton
           name={getDownloadIcon(isGrabbing, isGrabbed, grabError)}
           kind={getDownloadKind(isGrabbed, grabError)}
-          title={getDownloadTooltip(isGrabbing, isGrabbed, grabError)}
+          title={
+            blocked
+              ? rejections.join(' ') || reason
+              : getDownloadTooltip(isGrabbing, isGrabbed, grabError)
+          }
+          isDisabled={blocked || (versioned && isGrabbed)}
           isSpinning={isGrabbing}
           onPress={onGrabPressWrapper}
         />
 
         <Link
           className={styles.manualDownloadContent}
-          title={translate('OverrideAndAddToDownloadQueue')}
+          title={translate(
+            versioned ? 'DownloadClient' : 'OverrideAndAddToDownloadQueue'
+          )}
+          isDisabled={blocked || (versioned && (isGrabbing || isGrabbed))}
           onPress={onOverridePress}
         >
           <div className={styles.manualDownloadContent}>
@@ -343,6 +381,9 @@ function InteractiveSearchRow(props: InteractiveSearchRowProps) {
         indexerId={indexerId}
         guid={guid}
         movieId={mappedMovieId}
+        movieVersionId={movieVersionId}
+        movieVersionRevision={movieVersionRevision}
+        movieVersionLabel={movieVersionLabel}
         languages={languages}
         quality={quality}
         protocol={protocol}

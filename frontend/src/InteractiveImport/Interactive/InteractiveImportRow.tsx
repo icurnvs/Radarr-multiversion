@@ -88,6 +88,8 @@ function InteractiveImportRow(props: InteractiveImportRowProps) {
     modalTitle,
     movieFileId,
     movieVersionId,
+    movieVersionRevision,
+    expectedMovieFileId,
     columns,
     onSelectedChange,
     onValidRowChange,
@@ -268,7 +270,13 @@ function InteractiveImportRow(props: InteractiveImportRowProps) {
 
   const movieTitle = movie ? movie.title : '';
   const versions = movie?.versions ?? [];
-  const selectedVersion = versions.find((v) => v.id === movieVersionId);
+  const selectedVersion = versions.find(
+    (v) =>
+      v.id === movieVersionId &&
+      (movieFileId ||
+        (v.revision === movieVersionRevision &&
+          (v.movieFileId ?? 0) === expectedMovieFileId))
+  );
   const showVersions = columns.some(
     (c) => c.name === 'movieVersion' && c.isVisible
   );
@@ -331,7 +339,7 @@ function InteractiveImportRow(props: InteractiveImportRowProps) {
             <>
               <SelectInput<string>
                 name={`movieVersion-${id}`}
-                value={movieVersionId ?? ''}
+                value={selectedVersion?.id ?? ''}
                 values={[
                   { key: '', value: translate('VersionSelect') },
                   ...versions.map((v) => ({

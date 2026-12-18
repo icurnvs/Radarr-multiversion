@@ -14,6 +14,8 @@ export interface CommandBody {
   suppressMessages: boolean;
   movieId?: number;
   movieIds?: number[];
+  movieVersionId?: number;
+  movieVersionRevision?: number;
 }
 
 interface Command extends ModelBase {

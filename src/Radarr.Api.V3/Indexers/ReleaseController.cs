@@ -38,7 +38,7 @@ namespace Radarr.Api.V3.Indexers
         private readonly IHistoryService _historyService;
         private readonly Logger _logger;
 
-        private readonly ICached<RemoteMovie> _remoteMovieCache;
+        private readonly ICached<DownloadDecision> _decisionCache;
 
         public ReleaseController(IFetchAndParseRss rssFetcherAndParser,
                              ISearchForReleases releaseSearchService,
@@ -64,24 +64,46 @@ namespace Radarr.Api.V3.Indexers
             PostValidator.RuleFor(s => s.IndexerId).ValidId();
             PostValidator.RuleFor(s => s.Guid).NotEmpty();
 
-            _remoteMovieCache = cacheManager.GetCache<RemoteMovie>(GetType(), "remoteMovies");
+            _decisionCache = cacheManager.GetCache<DownloadDecision>(GetType(), "releaseDecisions");
         }
 
         [HttpPost]
         [Consumes("application/json")]
         public async Task<Results<Ok<ReleaseResource>, NotFound>> DownloadRelease([FromBody] ReleaseResource release)
         {
-            var remoteMovie = _remoteMovieCache.Find(GetCacheKey(release));
+            ValidateVersionPair(release.MovieVersionId, release.MovieVersionRevision);
+            var cached = _decisionCache.Find(GetCacheKey(release));
 
-            if (remoteMovie == null)
+            if (cached == null)
             {
                 _logger.Debug("Couldn't find requested release in cache, cache timeout probably expired.");
 
                 throw new NzbDroneClientException(HttpStatusCode.NotFound, "Couldn't find requested release in cache, try searching again");
             }
 
+            var remoteMovie = cached.RemoteMovie;
             try
             {
+                if (release.MovieVersionId.HasValue)
+                {
+                    ValidateVersionRequest(release, cached);
+                    await _downloadService.DownloadReport(remoteMovie, release.DownloadClientId);
+                    var result = cached.ToResource();
+                    result.MovieId = remoteMovie.Movie.Id;
+                    result.DownloadClientId = release.DownloadClientId;
+                    return TypedResults.Ok(result);
+                }
+
+                if (remoteMovie.Movie?.RequiresVersionSelection == true)
+                {
+                    throw new NzbDroneClientException(HttpStatusCode.Conflict, remoteMovie.MovieVersionMatchReason ?? "Select a matching version before grabbing this release.");
+                }
+
+                if (release.ShouldOverride != true && release.MovieId.HasValue && remoteMovie.Movie != null && release.MovieId != remoteMovie.Movie.Id)
+                {
+                    throw new NzbDroneClientException(HttpStatusCode.Conflict, "This release belongs to another movie. Search again.");
+                }
+
                 if (release.ShouldOverride == true)
                 {
                     Ensure.That(release.MovieId, () => release.MovieId).IsNotNull();
@@ -125,7 +147,7 @@ namespace Radarr.Api.V3.Indexers
                 remoteMovie.Movie = _movieService.GetMovie(remoteMovie.Movie.Id);
                 if (remoteMovie.Movie.RequiresVersionSelection)
                 {
-                    throw new NzbDroneClientException(HttpStatusCode.Conflict, "Use manual import to select the version for this movie.");
+                    throw new NzbDroneClientException(HttpStatusCode.Conflict, "The movie now requires a version. Search again and select a matching release.");
                 }
 
                 await _downloadService.DownloadReport(remoteMovie, release.DownloadClientId);
@@ -139,23 +161,70 @@ namespace Radarr.Api.V3.Indexers
             return TypedResults.Ok(release);
         }
 
+        private void ValidateVersionRequest(ReleaseResource request, DownloadDecision cached)
+        {
+            var remote = cached.RemoteMovie;
+            if (request.ShouldOverride == true || remote.Movie == null ||
+                remote.MovieVersionId != request.MovieVersionId || remote.MovieVersionRevision != request.MovieVersionRevision ||
+                (request.MovieId.HasValue && request.MovieId != remote.Movie.Id) ||
+                (request.MappedMovieId.HasValue && request.MappedMovieId != remote.Movie.Id))
+            {
+                throw new NzbDroneClientException(HttpStatusCode.Conflict, "A versioned release cannot be redirected or overridden. Search for the intended version.");
+            }
+
+            if (!cached.Approved || !remote.DownloadAllowed)
+            {
+                var reason = cached.Rejections.FirstOrDefault()?.Message ?? remote.MovieVersionMatchReason ?? "This release cannot be grabbed for this version.";
+                throw new NzbDroneClientException(HttpStatusCode.Conflict, reason);
+            }
+
+            // DownloadService re-evaluates the cached report under its grab lock.
+            ValidateTarget(_movieService.GetMovie(remote.Movie.Id), request.MovieVersionId, request.MovieVersionRevision);
+        }
+
+        private static void ValidateTarget(Movie movie, int? versionId, int? revision)
+        {
+            var version = movie.Versions.SingleOrDefault(v => v.Id == versionId);
+            if (version == null || version.Revision != revision || version.NeedsReview)
+            {
+                throw new NzbDroneClientException(HttpStatusCode.Conflict, "The version is unavailable, changed or needs review. Refresh the movie and try again.");
+            }
+        }
+
         [HttpGet]
         [Produces("application/json")]
-        public async Task<Results<Ok<List<ReleaseResource>>, BadRequest>> GetReleases(int? movieId)
+        public async Task<Results<Ok<List<ReleaseResource>>, BadRequest>> GetReleases(int? movieId, int? movieVersionId = null, int? movieVersionRevision = null)
         {
+            ValidateVersionPair(movieVersionId, movieVersionRevision);
+            if (movieVersionId.HasValue)
+            {
+                if (!movieId.HasValue)
+                {
+                    throw new NzbDroneClientException(HttpStatusCode.BadRequest, "A movie ID is required for a version search.");
+                }
+
+                ValidateTarget(_movieService.GetMovie(movieId.Value), movieVersionId, movieVersionRevision);
+            }
+
             if (movieId.HasValue)
             {
-                return TypedResults.Ok(await GetMovieReleases(movieId.Value));
+                return TypedResults.Ok(await GetMovieReleases(movieId.Value, movieVersionId, movieVersionRevision));
             }
 
             return TypedResults.Ok(await GetRss());
         }
 
-        private async Task<List<ReleaseResource>> GetMovieReleases(int movieId)
+        private async Task<List<ReleaseResource>> GetMovieReleases(int movieId, int? movieVersionId, int? movieVersionRevision)
         {
             try
             {
-                var decisions = await _releaseSearchService.MovieSearch(movieId, true, true);
+                var decisions = await _releaseSearchService.MovieSearch(movieId, true, true, movieVersionId);
+                if (movieVersionId.HasValue)
+                {
+                    decisions = decisions.Where(d => d.RemoteMovie.MovieVersionId == movieVersionId &&
+                        d.RemoteMovie.MovieVersionRevision == movieVersionRevision && d.RemoteMovie.Movie?.Id == movieId).ToList();
+                }
+
                 var prioritizedDecisions = _prioritizeDownloadDecision.PrioritizeDecisionsForMovies(decisions);
                 var history = _historyService.FindByMovieId(movieId);
 
@@ -184,25 +253,31 @@ namespace Radarr.Api.V3.Indexers
         protected override ReleaseResource MapDecision(DownloadDecision decision, int initialWeight)
         {
             var resource = base.MapDecision(decision, initialWeight);
-            _remoteMovieCache.Set(GetCacheKey(resource), decision.RemoteMovie, TimeSpan.FromMinutes(30));
+            _decisionCache.Set(GetCacheKey(resource), decision, TimeSpan.FromMinutes(30));
 
             return resource;
         }
 
-        private string GetCacheKey(ReleaseResource resource)
+        private static string GetCacheKey(ReleaseResource resource)
         {
-            return string.Concat(resource.IndexerId, "_", resource.Guid);
+            // GUIDs are indexer-local. Distinguish two simultaneous evaluations of one report
+            // and leave older revisions addressable only for an explicit stale-result error.
+            return $"{resource.IndexerId}:{resource.MovieVersionId}:{resource.MovieVersionRevision}:{resource.Guid}";
         }
 
         private List<ReleaseResource> MapDecisions(IEnumerable<DownloadDecision> decisions, List<MovieHistory> history)
         {
             var result = new List<ReleaseResource>();
 
+            var byVersion = history.GroupBy(h => h.MovieVersionId ?? 0).ToDictionary(g => g.Key, g => g.ToList());
             foreach (var downloadDecision in decisions)
             {
                 var release = MapDecision(downloadDecision, result.Count);
 
-                release.History = AddHistory(downloadDecision.RemoteMovie.Release, history);
+                if (byVersion.TryGetValue(release.MovieVersionId ?? 0, out var versionHistory))
+                {
+                    release.History = AddHistory(downloadDecision.RemoteMovie.Release, versionHistory);
+                }
 
                 result.Add(release);
             }
@@ -256,7 +331,8 @@ namespace Radarr.Api.V3.Indexers
                 };
 
                 var failedHistory = history.FirstOrDefault(h => h.EventType == MovieHistoryEventType.DownloadFailed &&
-                                                                h.DownloadId == grabbed.DownloadId);
+                                                                h.DownloadId == grabbed.DownloadId &&
+                                                                h.GetDownloadClientId() == grabbed.GetDownloadClientId());
 
                 if (failedHistory != null)
                 {

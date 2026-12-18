@@ -43,6 +43,7 @@ import createCommandExecutingSelector from 'Store/Selectors/createCommandExecuti
 import { CheckInputChanged } from 'typings/inputs';
 import { SelectStateInputProps } from 'typings/props';
 import { TableOptionsChangePayload } from 'typings/Table';
+import getErrorMessage from 'Utilities/Object/getErrorMessage';
 import {
   registerPagePopulator,
   unregisterPagePopulator,
@@ -74,6 +75,7 @@ function Queue() {
     totalPages,
     totalRecords,
     isGrabbing,
+    grabError,
     isRemoving,
   } = useSelector((state: AppState) => state.queue.paged);
 
@@ -97,10 +99,15 @@ function Queue() {
     return getSelectedIds(selectedState);
   }, [selectedState]);
 
-  const isPendingSelected = useMemo(() => {
-    return items.some((item) => {
-      return selectedIds.indexOf(item.id) > -1 && item.status === 'delay';
-    });
+  const selectedPendingIds = useMemo(() => {
+    return items
+      .filter(
+        (item) =>
+          selectedIds.includes(item.id) &&
+          (item.status === 'delay' ||
+            item.status === 'downloadClientUnavailable')
+      )
+      .map((item) => item.id);
   }, [items, selectedIds]);
 
   const [isConfirmRemoveModalOpen, setIsConfirmRemoveModalOpen] =
@@ -148,8 +155,8 @@ function Queue() {
   }, []);
 
   const handleGrabSelectedPress = useCallback(() => {
-    dispatch(grabQueueItems({ ids: selectedIds }));
-  }, [selectedIds, dispatch]);
+    dispatch(grabQueueItems({ ids: selectedPendingIds }));
+  }, [selectedPendingIds, dispatch]);
 
   const handleRemoveSelectedPress = useCallback(() => {
     shouldBlockRefresh.current = true;
@@ -236,6 +243,12 @@ function Queue() {
       <PageContentBody>
         {isRefreshing && !isAllPopulated ? <LoadingIndicator /> : null}
 
+        {grabError ? (
+          <Alert kind={kinds.DANGER}>
+            {getErrorMessage(grabError, translate('QueueGrabError'))}
+          </Alert>
+        ) : null}
+
         {!isRefreshing && hasError ? (
           <Alert kind={kinds.DANGER}>{translate('QueueLoadError')}</Alert>
         ) : null}
@@ -315,7 +328,7 @@ function Queue() {
           <PageToolbarButton
             label={translate('GrabSelected')}
             iconName={icons.DOWNLOAD}
-            isDisabled={disableSelectedActions || !isPendingSelected}
+            isDisabled={!selectedPendingIds.length || isGrabbing}
             isSpinning={isGrabbing}
             onPress={handleGrabSelectedPress}
           />

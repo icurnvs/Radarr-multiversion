@@ -272,9 +272,10 @@ export const actionHandlers = handleThunks({
   },
 
   [GRAB_RELEASE]: function(getState, payload, dispatch) {
-    const guid = payload.guid;
+    const { guid, indexerId, movieVersionId, movieVersionRevision } = payload;
+    const identity = { guid, indexerId, movieVersionId, movieVersionRevision };
 
-    dispatch(updateRelease({ guid, isGrabbing: true }));
+    dispatch(updateRelease({ ...identity, isGrabbing: true }));
 
     const promise = createAjaxRequest({
       url: '/release',
@@ -286,7 +287,7 @@ export const actionHandlers = handleThunks({
 
     promise.done((data) => {
       dispatch(updateRelease({
-        guid,
+        ...identity,
         isGrabbing: false,
         isGrabbed: true,
         grabError: null
@@ -297,7 +298,7 @@ export const actionHandlers = handleThunks({
       const grabError = xhr.responseJSON && xhr.responseJSON.message || 'Failed to add to download queue';
 
       dispatch(updateRelease({
-        guid,
+        ...identity,
         isGrabbing: false,
         isGrabbed: false,
         grabError
@@ -321,10 +322,13 @@ export const reducers = createHandleActions({
   },
 
   [UPDATE_RELEASE]: (state, { payload }) => {
-    const guid = payload.guid;
+    const { guid, indexerId, movieVersionId, movieVersionRevision } = payload;
     const newState = Object.assign({}, state);
     const items = newState.items;
-    const index = items.findIndex((item) => item.guid === guid);
+    const index = items.findIndex((item) => item.guid === guid &&
+      item.indexerId === indexerId &&
+      (item.movieVersionId ?? null) === (movieVersionId ?? null) &&
+      (item.movieVersionRevision ?? null) === (movieVersionRevision ?? null));
 
     // Don't try to update if there isn't a matching item (the user closed the modal)
     if (index >= 0) {

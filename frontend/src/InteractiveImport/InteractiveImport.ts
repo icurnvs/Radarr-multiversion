@@ -14,6 +14,7 @@ export interface InteractiveImportCommandOptions {
   languages: Language[];
   indexerFlags: number;
   downloadId?: string;
+  downloadClientId?: number;
   movieFileId?: number;
   movieVersionId?: number;
   movieVersionRevision?: number;
@@ -35,6 +36,7 @@ interface InteractiveImport extends ModelBase {
   indexerFlags: number;
   rejections: Rejection[];
   isReprocessing?: boolean;
+  downloadClientId?: number;
   movieFileId?: number;
   movieVersionId?: number;
   movieVersionRevision?: number;

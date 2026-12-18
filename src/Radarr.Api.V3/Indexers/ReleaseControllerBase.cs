@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using NzbDrone.Core.DecisionEngine;
+using NzbDrone.Core.Exceptions;
 using NzbDrone.Core.Profiles.Qualities;
 using Radarr.Http.REST;
+using HttpStatusCode = System.Net.HttpStatusCode;
 
 namespace Radarr.Api.V3.Indexers
 {
@@ -28,6 +30,14 @@ namespace Radarr.Api.V3.Indexers
             throw new NotImplementedException();
         }
 
+        protected static void ValidateVersionPair(int? id, int? revision)
+        {
+            if (id.HasValue != revision.HasValue || id is <= 0 || revision is <= 0)
+            {
+                throw new NzbDroneClientException(HttpStatusCode.BadRequest, "Provide both a valid movie version ID and its revision.");
+            }
+        }
+
         protected virtual List<ReleaseResource> MapDecisions(IEnumerable<DownloadDecision> decisions)
         {
             var result = new List<ReleaseResource>();
@@ -48,7 +58,8 @@ namespace Radarr.Api.V3.Indexers
 
             release.ReleaseWeight = initialWeight;
 
-            release.QualityWeight = _qualityProfile.GetIndex(release.Quality.Quality).Index * 100;
+            var profile = decision.RemoteMovie.MovieVersionId.HasValue ? decision.RemoteMovie.Movie?.QualityProfile : null;
+            release.QualityWeight = (profile ?? _qualityProfile).GetIndex(release.Quality.Quality).Index * 100;
 
             release.QualityWeight += release.Quality.Revision.Real * 10;
             release.QualityWeight += release.Quality.Revision.Version;

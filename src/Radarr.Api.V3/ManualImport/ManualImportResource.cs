@@ -20,6 +20,9 @@ namespace Radarr.Api.V3.ManualImport
         public string Name { get; set; }
         public long Size { get; set; }
         public MovieResource Movie { get; set; }
+        public int? MovieVersionId { get; set; }
+        public int? MovieVersionRevision { get; set; }
+        public int? ExpectedMovieFileId { get; set; }
         public int? MovieFileId { get; set; }
         public string ReleaseGroup { get; set; }
         public QualityModel Quality { get; set; }
@@ -42,7 +45,17 @@ namespace Radarr.Api.V3.ManualImport
             }
 
             var customFormats = model.CustomFormats;
-            var customFormatScore = model.Movie?.QualityProfile?.CalculateCustomFormatScore(customFormats) ?? 0;
+            var versions = model.Movie?.Versions;
+            var version = versions?.FirstOrDefault(v => v.Id == model.MovieVersionId ||
+                (model.MovieFileId.HasValue && v.MovieFileId == model.MovieFileId));
+
+            if (version == null && !model.MovieVersionId.HasValue && !model.MovieFileId.HasValue && versions?.Count == 1 && model.Movie.RequiresVersionSelection)
+            {
+                version = versions[0];
+            }
+
+            var profile = version?.QualityProfile ?? model.Movie?.QualityProfile;
+            var customFormatScore = profile?.CalculateCustomFormatScore(customFormats) ?? 0;
 
             return new ManualImportResource
             {
@@ -54,6 +67,9 @@ namespace Radarr.Api.V3.ManualImport
                 Size = model.Size,
                 Movie = model.Movie.ToResource(0),
                 MovieFileId = model.MovieFileId,
+                MovieVersionId = version?.Id,
+                MovieVersionRevision = version?.Revision,
+                ExpectedMovieFileId = version == null ? null : version.MovieFileId ?? 0,
                 ReleaseGroup = model.ReleaseGroup,
                 Quality = model.Quality,
                 Languages = model.Languages,

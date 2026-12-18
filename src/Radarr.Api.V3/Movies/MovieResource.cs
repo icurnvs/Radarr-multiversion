@@ -81,6 +81,8 @@ namespace Radarr.Api.V3.Movies
         public AddMovieOptions AddOptions { get; set; }
         public Ratings Ratings { get; set; }
         public MovieFileResource MovieFile { get; set; }
+        public List<MovieVersionResource> Versions { get; set; }
+        public bool RequiresVersionSelection { get; set; }
         public MovieCollectionResource Collection { get; set; }
         public float Popularity { get; set; }
         public DateTime? LastSearchTime { get; set; }
@@ -134,7 +136,10 @@ namespace Radarr.Api.V3.Movies
                 Year = model.Year,
                 SecondaryYear = model.MovieMetadata.Value.SecondaryYear,
 
-                MovieFileId = model.MovieFileId,
+                MovieFileId = movieFile?.Id ?? model.MovieFileId,
+                Versions = model.Versions?.Select(v => v.ToResource()).ToList(),
+                RequiresVersionSelection = model.RequiresVersionSelection,
+                HasFile = movieFile != null || model.HasFile,
 
                 Path = model.Path,
                 QualityProfileId = model.QualityProfileId,

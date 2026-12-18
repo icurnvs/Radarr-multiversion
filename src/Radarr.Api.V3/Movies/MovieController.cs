@@ -34,6 +34,8 @@ namespace Radarr.Api.V3.Movies
                                 IHandle<MovieUpdatedEvent>,
                                 IHandle<MovieEditedEvent>,
                                 IHandle<MoviesDeletedEvent>,
+                                IHandle<MovieFileAddedEvent>,
+                                IHandle<MovieFileDeletedEvent>,
                                 IHandle<MovieRenamedEvent>,
                                 IHandle<MoviesBulkEditedEvent>,
                                 IHandle<MediaCoversUpdatedEvent>
@@ -337,9 +339,21 @@ namespace Radarr.Api.V3.Movies
         }
 
         [NonAction]
+        public void Handle(MovieFileAddedEvent message)
+        {
+            BroadcastResourceChange(ModelAction.Updated, message.MovieFile.MovieId);
+        }
+
+        [NonAction]
+        public void Handle(MovieFileDeletedEvent message)
+        {
+            BroadcastResourceChange(ModelAction.Updated, message.MovieFile.MovieId);
+        }
+
+        [NonAction]
         public void Handle(MovieRenamedEvent message)
         {
-            BroadcastResourceChange(ModelAction.Updated, MapToResource(message.Movie));
+            BroadcastResourceChange(ModelAction.Updated, message.Movie.Id);
         }
 
         [NonAction]

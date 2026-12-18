@@ -168,6 +168,7 @@ const releaseGroupTokens = [
 ];
 
 const editionTokens = [
+  { token: '{Movie Version}', example: 'IMAX 2160p' },
   { token: '{Edition Tags}', example: 'IMAX', footNotes: '1' },
 ];
 

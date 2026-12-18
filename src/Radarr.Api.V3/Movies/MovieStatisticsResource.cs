@@ -7,6 +7,8 @@ namespace Radarr.Api.V3.Movies
     public class MovieStatisticsResource
     {
         public int MovieFileCount { get; set; }
+        public int VersionCount { get; set; }
+        public int FulfilledVersionCount { get; set; }
         public long SizeOnDisk { get; set; }
         public List<string> ReleaseGroups { get; set; }
         public List<Quality> MovieFileQualities { get; set; }
@@ -24,6 +26,8 @@ namespace Radarr.Api.V3.Movies
             return new MovieStatisticsResource
             {
                 MovieFileCount = model.MovieFileCount,
+                VersionCount = model.VersionCount,
+                FulfilledVersionCount = model.FulfilledVersionCount,
                 SizeOnDisk = model.SizeOnDisk,
                 ReleaseGroups = model.ReleaseGroups,
                 MovieFileQualities = model.MovieFileQualities,

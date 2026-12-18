@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using NzbDrone.Core.CustomFormats;
 using NzbDrone.Core.DecisionEngine.Specifications;
 using NzbDrone.Core.Languages;
@@ -14,6 +15,7 @@ namespace Radarr.Api.V3.MovieFiles
     public class MovieFileResource : RestResource
     {
         public int MovieId { get; set; }
+        public int? MovieVersionId { get; set; }
         public string RelativePath { get; set; }
         public string Path { get; set; }
         public long Size { get; set; }
@@ -46,6 +48,7 @@ namespace Radarr.Api.V3.MovieFiles
                 Id = model.Id,
 
                 MovieId = model.MovieId,
+                MovieVersionId = model.MovieVersionId,
                 RelativePath = model.RelativePath,
 
                 // Path
@@ -69,11 +72,13 @@ namespace Radarr.Api.V3.MovieFiles
                 return null;
             }
 
+            var profile = movie.Versions?.FirstOrDefault(v => v.Id == model.MovieVersionId)?.QualityProfile ?? movie.QualityProfile;
             var resource = new MovieFileResource
             {
                 Id = model.Id,
 
                 MovieId = model.MovieId,
+                MovieVersionId = model.MovieVersionId,
                 RelativePath = model.RelativePath,
                 Path = Path.Combine(movie.Path, model.RelativePath),
                 Size = model.Size,
@@ -84,7 +89,7 @@ namespace Radarr.Api.V3.MovieFiles
                 Edition = model.Edition,
                 ReleaseGroup = model.ReleaseGroup,
                 MediaInfo = model.MediaInfo.ToResource(model.SceneName),
-                QualityCutoffNotMet = upgradableSpecification?.QualityCutoffNotMet(movie.QualityProfile, model.Quality) ?? false,
+                QualityCutoffNotMet = upgradableSpecification?.QualityCutoffNotMet(profile, model.Quality) ?? false,
                 OriginalFilePath = model.OriginalFilePath,
                 IndexerFlags = (int)model.IndexerFlags
             };
@@ -93,7 +98,7 @@ namespace Radarr.Api.V3.MovieFiles
             {
                 model.Movie = movie;
                 var customFormats = formatCalculationService?.ParseCustomFormat(model, model.Movie);
-                var customFormatScore = movie?.QualityProfile?.CalculateCustomFormatScore(customFormats) ?? 0;
+                var customFormatScore = profile?.CalculateCustomFormatScore(customFormats) ?? 0;
 
                 resource.CustomFormats = customFormats.ToResource(false);
                 resource.CustomFormatScore = customFormatScore;

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useDispatch } from 'react-redux';
+import Label from 'Components/Label';
 import IconButton from 'Components/Link/IconButton';
 import RelativeDateCell from 'Components/Table/Cells/RelativeDateCell';
 import TableRowCell from 'Components/Table/Cells/TableRowCell';
@@ -33,6 +34,7 @@ interface HistoryRowProps {
   qualityCutoffNotMet: boolean;
   eventType: HistoryEventType;
   sourceTitle: string;
+  movieVersionLabel?: string;
   date: string;
   data: HistoryData;
   downloadId?: string;
@@ -52,6 +54,7 @@ function HistoryRow(props: HistoryRowProps) {
     qualityCutoffNotMet,
     eventType,
     sourceTitle,
+    movieVersionLabel,
     date,
     data,
     downloadId,
@@ -198,7 +201,12 @@ function HistoryRow(props: HistoryRowProps) {
         }
 
         if (name === 'sourceTitle') {
-          return <TableRowCell key={name}>{sourceTitle}</TableRowCell>;
+          return (
+            <TableRowCell key={name}>
+              {movieVersionLabel ? <Label>{movieVersionLabel}</Label> : null}{' '}
+              {sourceTitle}
+            </TableRowCell>
+          );
         }
 
         if (name === 'details') {

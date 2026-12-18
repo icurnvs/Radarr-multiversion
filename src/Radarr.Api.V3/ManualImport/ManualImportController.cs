@@ -47,13 +47,24 @@ namespace Radarr.Api.V3.ManualImport
 
             foreach (var item in items)
             {
-                var processedItem = _manualImportService.ReprocessItem(item.Path, item.DownloadId, item.MovieId, item.ReleaseGroup, item.Quality, item.Languages, item.IndexerFlags);
+                var processedItem = _manualImportService.ReprocessItem(
+                    item.Path,
+                    item.DownloadId,
+                    item.MovieId,
+                    item.ReleaseGroup,
+                    item.Quality,
+                    item.Languages,
+                    item.IndexerFlags,
+                    item.MovieVersionId,
+                    item.MovieVersionRevision,
+                    item.ExpectedMovieFileId);
 
                 item.Movie = processedItem.Movie.ToResource(0);
                 item.IndexerFlags = processedItem.IndexerFlags;
                 item.Rejections = processedItem.Rejections.Select(r => r.ToResource());
                 item.CustomFormats = processedItem.CustomFormats.ToResource(false);
-                item.CustomFormatScore = processedItem.CustomFormatScore;
+                var version = processedItem.Movie?.Versions?.FirstOrDefault(v => v.Id == item.MovieVersionId);
+                item.CustomFormatScore = version?.QualityProfile?.CalculateCustomFormatScore(processedItem.CustomFormats) ?? processedItem.CustomFormatScore;
 
                 // Only set the language/quality if they're unknown and languages were returned.
                 if (item.Languages?.Count <= 1 && (item.Languages?.SingleOrDefault() ?? Language.Unknown) == Language.Unknown && processedItem.Languages.Any())

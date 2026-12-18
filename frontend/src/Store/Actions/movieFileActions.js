@@ -1,11 +1,9 @@
-import _ from 'lodash';
 import React from 'react';
 import { createAction } from 'redux-actions';
 import { batchActions } from 'redux-batched-actions';
 import Icon from 'Components/Icon';
 import IconButton from 'Components/Link/IconButton';
 import { icons, sortDirections } from 'Helpers/Props';
-import movieEntities from 'Movie/movieEntities';
 import createSetClientSideCollectionSortReducer from 'Store/Actions/Creators/Reducers/createSetClientSideCollectionSortReducer';
 import createSetTableOptionReducer from 'Store/Actions/Creators/Reducers/createSetTableOptionReducer';
 import { createThunk, handleThunks } from 'Store/thunks';
@@ -15,6 +13,7 @@ import { removeItem, set, updateItem } from './baseActions';
 import createFetchHandler from './Creators/createFetchHandler';
 import createHandleActions from './Creators/createHandleActions';
 import createRemoveItemHandler from './Creators/createRemoveItemHandler';
+import { fetchMovies } from './movieActions';
 
 //
 // Variables
@@ -162,6 +161,20 @@ export const setMovieFilesTableOption = createAction(SET_MOVIE_FILES_TABLE_OPTIO
 
 const deleteMovieFileHelper = createRemoveItemHandler(section, '/movieFile');
 
+function getAffectedMovieIds(state, ids) {
+  const deleted = new Set(ids);
+  const movieIds = new Set(state.movieFiles.items.filter((file) => deleted.has(file.id)).map((file) => file.movieId));
+
+  // Deletion can also be initiated with only the movie list loaded.
+  state.movies.items.forEach((movie) => {
+    if (deleted.has(movie.movieFileId) || movie.versions?.some((version) => deleted.has(version.movieFileId))) {
+      movieIds.add(movie.id);
+    }
+  });
+
+  return movieIds;
+}
+
 //
 // Action Handlers
 
@@ -169,28 +182,10 @@ export const actionHandlers = handleThunks({
   [FETCH_MOVIE_FILES]: createFetchHandler(section, '/movieFile'),
 
   [DELETE_MOVIE_FILE]: function(getState, payload, dispatch) {
-    const {
-      id: movieFileId,
-      movieEntity = movieEntities.MOVIES
-    } = payload;
+    const affected = getAffectedMovieIds(getState(), [payload.id]);
 
-    const movieSection = _.last(movieEntity.split('.'));
-    const deletePromise = deleteMovieFileHelper(getState, payload, dispatch);
-
-    deletePromise.done(() => {
-      const movies = getState().movies.items;
-      const moviesWithRemovedFiles = _.filter(movies, { movieFileId });
-
-      dispatch(batchActions([
-        ...moviesWithRemovedFiles.map((movie) => {
-          return updateItem({
-            section: movieSection,
-            ...movie,
-            movieFileId: 0,
-            hasFile: false
-          });
-        })
-      ]));
+    deleteMovieFileHelper(getState, payload, dispatch).done(() => {
+      affected.forEach((id) => dispatch(fetchMovies({ id })));
     });
   },
 
@@ -198,6 +193,8 @@ export const actionHandlers = handleThunks({
     const {
       movieFileIds
     } = payload;
+
+    const affected = getAffectedMovieIds(getState(), movieFileIds);
 
     dispatch(set({ section, isDeleting: true }));
 
@@ -209,25 +206,11 @@ export const actionHandlers = handleThunks({
     }).request;
 
     promise.done(() => {
-      const movies = getState().movies.items;
-      const moviesWithRemovedFiles = movieFileIds.reduce((acc, movieFileId) => {
-        acc.push(..._.filter(movies, { movieFileId }));
-
-        return acc;
-      }, []);
+      affected.forEach((id) => dispatch(fetchMovies({ id })));
 
       dispatch(batchActions([
         ...movieFileIds.map((id) => {
           return removeItem({ section, id });
-        }),
-
-        ...moviesWithRemovedFiles.map((movie) => {
-          return updateItem({
-            section: 'movies',
-            ...movie,
-            movieFileId: 0,
-            hasFile: false
-          });
         }),
 
         set({

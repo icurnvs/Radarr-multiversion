@@ -12,6 +12,9 @@ namespace Radarr.Api.V3.ManualImport
         public string Path { get; set; }
         public int MovieId { get; set; }
         public MovieResource Movie { get; set; }
+        public int? MovieVersionId { get; set; }
+        public int? MovieVersionRevision { get; set; }
+        public int? ExpectedMovieFileId { get; set; }
         public QualityModel Quality { get; set; }
         public List<Language> Languages { get; set; }
         public string ReleaseGroup { get; set; }

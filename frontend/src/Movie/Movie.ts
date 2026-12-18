@@ -29,6 +29,8 @@ export interface Collection {
 
 export interface Statistics {
   movieFileCount: number;
+  versionCount?: number;
+  fulfilledVersionCount?: number;
   releaseGroups: string[];
   movieFileQualities: Quality[];
   sizeOnDisk: number;
@@ -57,7 +59,26 @@ export interface MovieAddOptions {
   searchForMovie: boolean;
 }
 
+export interface MovieVersion extends ModelBase {
+  movieId: number;
+  label: string;
+  cut?: string | null;
+  presentation?: string | null;
+  remastered?: boolean | null;
+  resolution?: number | null;
+  qualityProfileId: number;
+  monitored: boolean;
+  isDefault: boolean;
+  revision: number;
+  movieFileId?: number | null;
+  relativePath?: string | null;
+  needsReview?: boolean;
+  state?: 'review' | 'available' | 'missing';
+}
+
 interface Movie extends ModelBase {
+  versions?: MovieVersion[];
+  requiresVersionSelection?: boolean;
   tmdbId: number;
   imdbId?: string;
   sortTitle: string;

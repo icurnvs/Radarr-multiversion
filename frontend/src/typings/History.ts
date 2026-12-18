@@ -74,6 +74,9 @@ export type HistoryData =
 
 export default interface History {
   movieId: number;
+  movieVersionId?: number;
+  movieVersionLabel?: string;
+  movieVersionRevision?: number;
   sourceTitle: string;
   languages: Language[];
   quality: QualityModel;

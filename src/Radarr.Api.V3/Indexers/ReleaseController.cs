@@ -121,6 +121,13 @@ namespace Radarr.Api.V3.Indexers
                     }
                 }
 
+                // The search cache can predate a user's version edits.
+                remoteMovie.Movie = _movieService.GetMovie(remoteMovie.Movie.Id);
+                if (remoteMovie.Movie.RequiresVersionSelection)
+                {
+                    throw new NzbDroneClientException(HttpStatusCode.Conflict, "Use manual import to select the version for this movie.");
+                }
+
                 await _downloadService.DownloadReport(remoteMovie, release.DownloadClientId);
             }
             catch (ReleaseDownloadException ex)

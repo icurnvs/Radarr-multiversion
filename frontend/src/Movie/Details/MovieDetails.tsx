@@ -50,6 +50,7 @@ import MovieGenres from 'Movie/MovieGenres';
 import MoviePoster from 'Movie/MoviePoster';
 import MovieInteractiveSearchModal from 'Movie/Search/MovieInteractiveSearchModal';
 import useMovie from 'Movie/useMovie';
+import MovieVersions from 'Movie/Versions/MovieVersions';
 import MovieFileEditorTable from 'MovieFile/Editor/MovieFileEditorTable';
 import ExtraFileTable from 'MovieFile/Extras/ExtraFileTable';
 import OrganizePreviewModal from 'Organize/OrganizePreviewModal';
@@ -574,6 +575,7 @@ function MovieDetails({ movieId }: MovieDetailsProps) {
 
           <PageToolbarButton
             label={translate('SearchMovie')}
+            isDisabled={movie.requiresVersionSelection}
             iconName={icons.SEARCH}
             isSpinning={isSearching}
             title={undefined}
@@ -582,6 +584,7 @@ function MovieDetails({ movieId }: MovieDetailsProps) {
 
           <PageToolbarButton
             label={translate('InteractiveSearch')}
+            isDisabled={movie.requiresVersionSelection}
             iconName={icons.INTERACTIVE}
             isSpinning={isSearching}
             title={undefined}
@@ -905,6 +908,8 @@ function MovieDetails({ movieId }: MovieDetailsProps) {
               {translate('LoadingMovieCreditsFailed')}
             </Alert>
           ) : null}
+
+          <MovieVersions key={id} movie={movie} />
 
           <FieldSet legend={translate('Files')}>
             <MovieFileEditorTable movieId={id} />

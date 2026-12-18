@@ -1,0 +1,52 @@
+.toolbar,
+.row,
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.toolbar,
+.row {
+  justify-content: space-between;
+  padding: 12px 8px;
+}
+
+.row {
+  border-top: 1px solid var(--borderColor);
+}
+
+.details {
+  flex: 1 1 240px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.details select {
+  margin-top: 6px;
+}
+
+.editor {
+  margin-bottom: 16px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--borderColor);
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 12px;
+
+  margin-bottom: 12px;
+}
+
+.fields label {
+  margin: 0;
+}
+
+.fields input,
+.fields select {
+  margin-top: 4px;
+  font-weight: normal;
+}

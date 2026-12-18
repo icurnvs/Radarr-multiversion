@@ -47,6 +47,7 @@ function EditMovieModalContent({
   const dispatch = useDispatch();
   const {
     title,
+    versions,
     monitored,
     minimumAvailability,
     qualityProfileId,
@@ -194,7 +195,13 @@ function EditMovieModalContent({
           </FormGroup>
 
           <FormGroup size={sizes.MEDIUM}>
-            <FormLabel>{translate('QualityProfile')}</FormLabel>
+            <FormLabel>
+              {translate(
+                (versions?.length ?? 0) > 1
+                  ? 'VersionDefaultProfile'
+                  : 'QualityProfile'
+              )}
+            </FormLabel>
 
             <FormInputGroup
               type={inputTypes.QUALITY_PROFILE_SELECT}

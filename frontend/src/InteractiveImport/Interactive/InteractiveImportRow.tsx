@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useDispatch } from 'react-redux';
+import SelectInput from 'Components/Form/SelectInput';
 import Icon from 'Components/Icon';
 import TableRowCell from 'Components/Table/Cells/TableRowCell';
 import TableRowCellButton from 'Components/Table/Cells/TableRowCellButton';
@@ -59,6 +60,9 @@ interface InteractiveImportRowProps {
   rejections: Rejection[];
   columns: Column[];
   movieFileId?: number;
+  movieVersionId?: number;
+  movieVersionRevision?: number;
+  expectedMovieFileId?: number;
   isReprocessing?: boolean;
   isSelected?: boolean;
   modalTitle: string;
@@ -83,6 +87,7 @@ function InteractiveImportRow(props: InteractiveImportRowProps) {
     isSelected,
     modalTitle,
     movieFileId,
+    movieVersionId,
     columns,
     onSelectedChange,
     onValidRowChange,
@@ -163,6 +168,9 @@ function InteractiveImportRow(props: InteractiveImportRowProps) {
         updateInteractiveImportItem({
           id,
           movie,
+          movieVersionId: undefined,
+          movieVersionRevision: undefined,
+          expectedMovieFileId: undefined,
         })
       );
 
@@ -259,6 +267,28 @@ function InteractiveImportRow(props: InteractiveImportRowProps) {
   );
 
   const movieTitle = movie ? movie.title : '';
+  const versions = movie?.versions ?? [];
+  const selectedVersion = versions.find((v) => v.id === movieVersionId);
+  const showVersions = columns.some(
+    (c) => c.name === 'movieVersion' && c.isVisible
+  );
+
+  const onVersionChange = useCallback(
+    ({ value }: { value: string }) => {
+      const version = movie?.versions?.find((v) => v.id === Number(value));
+      dispatch(
+        updateInteractiveImportItem({
+          id,
+          movieVersionId: version?.id,
+          movieVersionRevision: version?.revision,
+          expectedMovieFileId: version ? version.movieFileId ?? 0 : undefined,
+        })
+      );
+      dispatch(reprocessInteractiveImportItems({ ids: [id] }));
+      selectRowAfterChange();
+    },
+    [dispatch, id, movie, selectRowAfterChange]
+  );
 
   const showMoviePlaceholder = isSelected && !movie;
   const showReleaseGroupPlaceholder = isSelected && !releaseGroup;
@@ -290,6 +320,41 @@ function InteractiveImportRow(props: InteractiveImportRowProps) {
             movieTitle
           )}
         </TableRowCellButton>
+      ) : null}
+
+      {showVersions ? (
+        <TableRowCell className={styles.version}>
+          {movieFileId || !movie?.requiresVersionSelection ? (
+            selectedVersion?.label ??
+            (movieFileId ? translate('VersionUnassigned') : versions[0]?.label)
+          ) : (
+            <>
+              <SelectInput<string>
+                name={`movieVersion-${id}`}
+                value={movieVersionId ?? ''}
+                values={[
+                  { key: '', value: translate('VersionSelect') },
+                  ...versions.map((v) => ({
+                    key: v.id,
+                    value: v.label,
+                    disabled: v.needsReview,
+                  })),
+                ]}
+                hasError={isSelected && !selectedVersion}
+                onChange={onVersionChange}
+              />
+              {selectedVersion?.movieFileId ? (
+                <div>
+                  {translate('VersionReplaces', {
+                    file:
+                      selectedVersion.relativePath ??
+                      selectedVersion.movieFileId,
+                  })}
+                </div>
+              ) : null}
+            </>
+          )}
+        </TableRowCell>
       ) : null}
 
       <TableRowCellButton

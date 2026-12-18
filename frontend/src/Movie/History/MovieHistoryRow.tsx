@@ -1,6 +1,7 @@
 import React, { useCallback, useState } from 'react';
 import HistoryDetailsModal from 'Activity/History/Details/HistoryDetailsModal';
 import HistoryEventTypeCell from 'Activity/History/HistoryEventTypeCell';
+import Label from 'Components/Label';
 import IconButton from 'Components/Link/IconButton';
 import ConfirmModal from 'Components/Modal/ConfirmModal';
 import RelativeDateCell from 'Components/Table/Cells/RelativeDateCell';
@@ -22,6 +23,7 @@ interface MovieHistoryRowProps {
   id: number;
   eventType: HistoryEventType;
   sourceTitle: string;
+  movieVersionLabel?: string;
   languages?: Language[];
   quality: QualityModel;
   qualityCutoffNotMet: boolean;
@@ -37,6 +39,7 @@ function MovieHistoryRow({
   id,
   eventType,
   sourceTitle,
+  movieVersionLabel,
   languages = [],
   quality,
   qualityCutoffNotMet,
@@ -75,7 +78,10 @@ function MovieHistoryRow({
     <TableRow>
       <HistoryEventTypeCell eventType={eventType} data={data} />
 
-      <TableRowCell className={styles.sourceTitle}>{sourceTitle}</TableRowCell>
+      <TableRowCell className={styles.sourceTitle}>
+        {movieVersionLabel ? <Label>{movieVersionLabel}</Label> : null}{' '}
+        {sourceTitle}
+      </TableRowCell>
 
       <TableRowCell>
         <MovieLanguages languages={languages} />

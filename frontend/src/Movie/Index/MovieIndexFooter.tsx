@@ -45,13 +45,9 @@ export default function MovieIndexFooter() {
   let totalFileSize = 0;
 
   movies.forEach((m) => {
-    const { statistics = { sizeOnDisk: 0 } } = m;
-
-    const { sizeOnDisk = 0 } = statistics;
-
-    if (m.hasFile) {
-      movieFiles += 1;
-    }
+    const { statistics } = m;
+    const sizeOnDisk = statistics?.sizeOnDisk ?? 0;
+    movieFiles += statistics?.movieFileCount ?? Number(m.hasFile);
 
     if (m.monitored) {
       monitored++;

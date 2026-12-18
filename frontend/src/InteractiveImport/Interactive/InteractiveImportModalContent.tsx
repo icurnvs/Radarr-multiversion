@@ -87,6 +87,11 @@ const COLUMNS = [
     isVisible: true,
   },
   {
+    name: 'movieVersion',
+    label: () => translate('Version'),
+    isVisible: true,
+  },
+  {
     name: 'releaseGroup',
     label: () => translate('ReleaseGroup'),
     isVisible: true,
@@ -250,6 +255,7 @@ function InteractiveImportModalContent(
   );
   const [isConfirmDeleteModalOpen, setIsConfirmDeleteModalOpen] =
     useState(false);
+  const [replacements, setReplacements] = useState<string[]>([]);
   const [filterExistingFiles, setFilterExistingFiles] = useState(false);
   const [interactiveImportErrorMessage, setInteractiveImportErrorMessage] =
     useState<string | null>(null);
@@ -267,6 +273,13 @@ function InteractiveImportModalContent(
       if (movieColumn) {
         movieColumn.isVisible = false;
       }
+    }
+
+    const versionColumn = result.find((c) => c.name === 'movieVersion');
+    if (versionColumn) {
+      versionColumn.isVisible = items.some(
+        (item) => item.movie?.requiresVersionSelection
+      );
     }
 
     const showIndexerFlags = items.some((item) => item.indexerFlags);
@@ -423,123 +436,182 @@ function InteractiveImportModalContent(
     setIsConfirmDeleteModalOpen(false);
   }, [setIsConfirmDeleteModalOpen]);
 
-  const onImportSelectedPress = useCallback(() => {
-    const finalImportMode = downloadId || !showImportMode ? 'auto' : importMode;
+  const importSelected = useCallback(
+    (confirmed = false) => {
+      const finalImportMode =
+        downloadId || !showImportMode ? 'auto' : importMode;
 
-    const existingFiles: Partial<MovieFile>[] = [];
-    const files: InteractiveImportCommandOptions[] = [];
+      const existingFiles: Partial<MovieFile>[] = [];
+      const files: InteractiveImportCommandOptions[] = [];
 
-    if (finalImportMode === 'chooseImportMode') {
-      setInteractiveImportErrorMessage(
-        translate('InteractiveImportNoImportMode')
+      if (finalImportMode === 'chooseImportMode') {
+        setInteractiveImportErrorMessage(
+          translate('InteractiveImportNoImportMode')
+        );
+
+        return;
+      }
+
+      const targets = new Set<number>();
+      const replace = [];
+      const versionImports = items.filter(
+        (item) =>
+          selectedIds.includes(item.id) &&
+          !item.movieFileId &&
+          item.movie?.requiresVersionSelection
       );
-
-      return;
-    }
-
-    items.forEach((item) => {
-      const isSelected = selectedIds.indexOf(item.id) > -1;
-
-      if (isSelected) {
-        const {
-          movie,
-          releaseGroup,
-          quality,
-          languages,
-          indexerFlags,
-          movieFileId,
-        } = item;
-
-        if (!movie) {
-          setInteractiveImportErrorMessage(
-            translate('InteractiveImportNoMovie')
-          );
+      for (const item of versionImports) {
+        const version = item.movie?.versions?.find(
+          (v) => v.id === item.movieVersionId
+        );
+        if (
+          !version ||
+          version.needsReview ||
+          item.isReprocessing ||
+          version.revision !== item.movieVersionRevision ||
+          (version.movieFileId ?? 0) !== item.expectedMovieFileId
+        ) {
+          setInteractiveImportErrorMessage(translate('VersionSelectForImport'));
           return;
         }
 
-        if (!quality) {
-          setInteractiveImportErrorMessage(
-            translate('InteractiveImportNoQuality')
-          );
+        if (targets.has(version.id)) {
+          setInteractiveImportErrorMessage(translate('VersionDuplicateImport'));
           return;
         }
-
-        if (!languages) {
-          setInteractiveImportErrorMessage(
-            translate('InteractiveImportNoLanguage')
+        targets.add(version.id);
+        if (version.movieFileId) {
+          replace.push(
+            `${item.movie?.title} · ${version.label} — ${
+              version.relativePath ?? version.movieFileId
+            } → ${item.name}`
           );
-          return;
         }
+      }
 
-        setInteractiveImportErrorMessage(null);
+      if (!confirmed && replace.length) {
+        setReplacements(replace);
+        return;
+      }
 
-        if (movieFileId) {
-          const originalItem = originalItems.find((i) => i.id === item.id);
+      items.forEach((item) => {
+        const isSelected = selectedIds.indexOf(item.id) > -1;
 
-          if (isSameMovieFile(item, originalItem)) {
-            existingFiles.push({
-              id: movieFileId,
-              releaseGroup,
-              quality,
-              languages,
-              indexerFlags,
-            });
+        if (isSelected) {
+          const {
+            movie,
+            releaseGroup,
+            quality,
+            languages,
+            indexerFlags,
+            movieFileId,
+          } = item;
 
+          if (!movie) {
+            setInteractiveImportErrorMessage(
+              translate('InteractiveImportNoMovie')
+            );
             return;
           }
+
+          if (!quality) {
+            setInteractiveImportErrorMessage(
+              translate('InteractiveImportNoQuality')
+            );
+            return;
+          }
+
+          if (!languages) {
+            setInteractiveImportErrorMessage(
+              translate('InteractiveImportNoLanguage')
+            );
+            return;
+          }
+
+          setInteractiveImportErrorMessage(null);
+
+          if (movieFileId) {
+            const originalItem = originalItems.find((i) => i.id === item.id);
+
+            if (isSameMovieFile(item, originalItem)) {
+              existingFiles.push({
+                id: movieFileId,
+                releaseGroup,
+                quality,
+                languages,
+                indexerFlags,
+              });
+
+              return;
+            }
+          }
+
+          files.push({
+            path: item.path,
+            folderName: item.folderName,
+            movieId: movie.id,
+            movieVersionId: item.movieVersionId,
+            movieVersionRevision: item.movieVersionRevision,
+            expectedMovieFileId: item.expectedMovieFileId,
+            releaseGroup,
+            quality,
+            languages,
+            indexerFlags,
+            downloadId,
+            movieFileId,
+          });
         }
+      });
 
-        files.push({
-          path: item.path,
-          folderName: item.folderName,
-          movieId: movie.id,
-          releaseGroup,
-          quality,
-          languages,
-          indexerFlags,
-          downloadId,
-          movieFileId,
-        });
+      let shouldClose = false;
+
+      if (existingFiles.length) {
+        dispatch(
+          updateMovieFiles({
+            files: existingFiles,
+          })
+        );
+
+        shouldClose = true;
       }
-    });
 
-    let shouldClose = false;
+      if (files.length) {
+        dispatch(
+          executeCommand({
+            name: commandNames.INTERACTIVE_IMPORT,
+            files,
+            importMode: finalImportMode,
+          })
+        );
 
-    if (existingFiles.length) {
-      dispatch(
-        updateMovieFiles({
-          files: existingFiles,
-        })
-      );
+        shouldClose = true;
+      }
 
-      shouldClose = true;
-    }
+      if (shouldClose) {
+        onModalClose();
+      }
+    },
+    [
+      downloadId,
+      showImportMode,
+      importMode,
+      items,
+      originalItems,
+      selectedIds,
+      onModalClose,
+      dispatch,
+    ]
+  );
 
-    if (files.length) {
-      dispatch(
-        executeCommand({
-          name: commandNames.INTERACTIVE_IMPORT,
-          files,
-          importMode: finalImportMode,
-        })
-      );
-
-      shouldClose = true;
-    }
-
-    if (shouldClose) {
-      onModalClose();
-    }
-  }, [
-    downloadId,
-    showImportMode,
-    importMode,
-    items,
-    originalItems,
-    selectedIds,
-    onModalClose,
-    dispatch,
-  ]);
+  const onImportSelectedPress = useCallback(
+    () => importSelected(),
+    [importSelected]
+  );
+  const onCancelReplace = useCallback(() => setReplacements([]), []);
+  const onConfirmReplace = useCallback(() => {
+    setReplacements([]);
+    importSelected(true);
+  }, [importSelected]);
 
   const onSortPress = useCallback<SortCallback>(
     (sortKey, sortDirection) => {
@@ -594,6 +666,9 @@ function InteractiveImportModalContent(
         updateInteractiveImportItems({
           ids: selectedIds,
           movie,
+          movieVersionId: undefined,
+          movieVersionRevision: undefined,
+          expectedMovieFileId: undefined,
         })
       );
 
@@ -848,6 +923,23 @@ function InteractiveImportModalContent(
         modalTitle={modalTitle}
         onIndexerFlagsSelect={onIndexerFlagsSelect}
         onModalClose={onSelectModalClose}
+      />
+
+      <ConfirmModal
+        isOpen={replacements.length > 0}
+        kind={kinds.DANGER}
+        title={translate('VersionReplace')}
+        message={
+          <>
+            <p>{translate('VersionReplaceMessage')}</p>
+            {replacements.map((line) => (
+              <p key={line}>{line}</p>
+            ))}
+          </>
+        }
+        confirmLabel={translate('VersionReplace')}
+        onConfirm={onConfirmReplace}
+        onCancel={onCancelReplace}
       />
 
       <ConfirmModal

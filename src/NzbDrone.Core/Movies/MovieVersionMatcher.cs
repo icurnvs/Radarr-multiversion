@@ -44,9 +44,9 @@ public static class MovieVersionMatcher
         return result;
     }
 
-    public static string IneligibleReason(Movie movie, MovieVersion target)
+    public static string IneligibleReason(Movie movie, MovieVersion target, bool checkMovieMonitoring = true)
     {
-        if (!movie.Monitored || !target.Monitored)
+        if ((checkMovieMonitoring && !movie.Monitored) || !target.Monitored)
         {
             return "Monitoring is paused for this movie or version.";
         }

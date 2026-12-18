@@ -18,6 +18,7 @@ namespace NzbDrone.Core.Movies.Collections
         public int TmdbId { get; set; }
         public string Overview { get; set; }
         public bool Monitored { get; set; }
+        public int? MovieVersionSetId { get; set; }
         public int QualityProfileId { get; set; }
         public string RootFolderPath { get; set; }
         public bool SearchOnAdd { get; set; }
@@ -34,6 +35,7 @@ namespace NzbDrone.Core.Movies.Collections
 
             Monitored = otherCollection.Monitored;
             SearchOnAdd = otherCollection.SearchOnAdd;
+            MovieVersionSetId = otherCollection.MovieVersionSetId;
             QualityProfileId = otherCollection.QualityProfileId;
             MinimumAvailability = otherCollection.MinimumAvailability;
             RootFolderPath = otherCollection.RootFolderPath;

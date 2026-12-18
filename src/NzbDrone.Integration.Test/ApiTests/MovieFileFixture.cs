@@ -24,6 +24,55 @@ namespace NzbDrone.Integration.Test.ApiTests
     [TestFixture]
     public class MovieFileFixture : IntegrationTest
     {
+        [OneTimeSetUp]
+        public void InitializeFixtureMappings()
+        {
+            TableMapping.Map();
+        }
+
+        [Test]
+        public void previewing_and_applying_a_version_set_never_reassigns_movie_files()
+        {
+            var sets = new ClientBase<MovieVersionSetResource>(RestClient, ApiKey);
+            var profile = QualityProfiles.All().Single(p => p.Name == "HD-1080p");
+            var movie = SeedMovie(profile.Id, 4521);
+            var initial = Movies.Get(movie.Id);
+            var set = sets.Post(new MovieVersionSetResource
+            {
+                Name = "Two cuts",
+                Versions = new List<MovieVersionResource>
+                {
+                    new() { Label = "Theatrical", Cut = "Theatrical", IsDefault = true, QualityProfileId = profile.Id, Resolution = 1080 },
+                    new() { Label = "Director", Cut = "Director's Cut", QualityProfileId = profile.Id, Resolution = 1080 }
+                }
+            });
+            sets.All().Should().ContainSingle(s => s.Id == set.Id);
+            var updated = sets.Get(set.Id);
+            updated.Name = "Two HD cuts";
+            var edit = sets.BuildRequest(set.Id.ToString());
+            edit.AddJsonBody(updated);
+            updated = sets.Put<MovieVersionSetResource>(edit, HttpStatusCode.OK);
+
+            RestRequest Request(string operation, int revision)
+            {
+                var request = sets.BuildRequest($"{set.Id}/{operation}");
+                request.AddJsonBody(new MovieVersionSetRequest { Revision = revision, MovieIds = new List<int> { movie.Id } });
+                return request;
+            }
+
+            sets.Post<object>(Request("apply", set.Revision), HttpStatusCode.Conflict);
+            var preview = sets.Post<List<MovieVersionSetResultResource>>(Request("preview", updated.Revision), HttpStatusCode.OK).Single();
+            preview.Added.Should().HaveCount(2).And.OnlyContain(v => !v.IsDefault);
+            Movies.Get(movie.Id).Versions.Should().HaveCount(1);
+            sets.Post<List<MovieVersionSetResultResource>>(Request("apply", updated.Revision), HttpStatusCode.OK).Single().Added.Should().HaveCount(2);
+            sets.Post<List<MovieVersionSetResultResource>>(Request("apply", updated.Revision), HttpStatusCode.OK).Single().Skipped.Should().HaveCount(2);
+            sets.Delete(sets.BuildRequest($"{set.Id}?revision={updated.Revision}"));
+            var stored = Movies.Get(movie.Id);
+            stored.Versions.Should().HaveCount(3);
+            stored.Versions.Single(v => v.IsDefault).Id.Should().Be(initial.Versions.Single().Id);
+            stored.Versions.Should().OnlyContain(v => !v.MovieFileId.HasValue);
+        }
+
         [Test]
         public void version_assignments_are_explicit_and_preserve_sibling_files()
         {
@@ -116,13 +165,12 @@ namespace NzbDrone.Integration.Test.ApiTests
         }
 
         // Seed the fixture's own database so no metadata service or download client is needed.
-        private Movie SeedMovie(int profileId)
+        private Movie SeedMovie(int profileId, int tmdbId = 4567)
         {
-            TableMapping.Map();
             var database = new MainDatabase(new Database("integration", OpenFixtureConnection));
             var metadata = new BasicRepository<MovieMetadata>(database, null).Insert(new MovieMetadata
             {
-                TmdbId = 4567,
+                TmdbId = tmdbId,
                 Title = "Sample",
                 OriginalTitle = "Sample",
                 CleanTitle = "sample",
@@ -135,7 +183,7 @@ namespace NzbDrone.Integration.Test.ApiTests
             {
                 MovieMetadataId = metadata.Id,
                 QualityProfileId = profileId,
-                Path = Path.Combine(MovieRootFolder, metadata.Title),
+                Path = Path.Combine(MovieRootFolder, metadata.Title + tmdbId),
                 Added = DateTime.UtcNow,
                 Monitored = true
             });

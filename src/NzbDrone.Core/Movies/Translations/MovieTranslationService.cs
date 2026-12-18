@@ -9,6 +9,7 @@ namespace NzbDrone.Core.Movies.Translations
 {
     public interface IMovieTranslationService
     {
+        List<MovieTranslation> GetTranslationsForMovies(int[] movieMetadataIds);
         List<MovieTranslation> GetAllTranslationsForMovieMetadata(int movieMetadataId);
         List<MovieTranslation> GetAllTranslationsForLanguage(Language language);
         List<MovieTranslation> UpdateTranslations(List<MovieTranslation> titles, MovieMetadata movie);
@@ -24,6 +25,11 @@ namespace NzbDrone.Core.Movies.Translations
         {
             _translationRepo = translationRepo;
             _logger = logger;
+        }
+
+        public List<MovieTranslation> GetTranslationsForMovies(int[] movieMetadataIds)
+        {
+            return _translationRepo.FindByMovieMetadataIds(movieMetadataIds);
         }
 
         public List<MovieTranslation> GetAllTranslationsForMovieMetadata(int movieMetadataId)

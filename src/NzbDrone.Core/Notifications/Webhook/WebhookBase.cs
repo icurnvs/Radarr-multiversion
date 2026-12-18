@@ -36,6 +36,7 @@ namespace NzbDrone.Core.Notifications.Webhook
 
             return new WebhookGrabPayload
             {
+                MovieVersion = message.MovieVersion,
                 EventType = WebhookEventType.Grab,
                 InstanceName = _configFileProvider.InstanceName,
                 ApplicationUrl = _configService.ApplicationUrl,
@@ -55,6 +56,7 @@ namespace NzbDrone.Core.Notifications.Webhook
 
             var payload = new WebhookImportPayload
             {
+                MovieVersion = message.MovieVersion,
                 EventType = WebhookEventType.Download,
                 InstanceName = _configFileProvider.InstanceName,
                 ApplicationUrl = _configService.ApplicationUrl,
@@ -101,6 +103,7 @@ namespace NzbDrone.Core.Notifications.Webhook
         {
             return new WebhookMovieFileDeletePayload
             {
+                MovieVersion = deleteMessage.MovieVersion,
                 EventType = WebhookEventType.MovieFileDelete,
                 InstanceName = _configFileProvider.InstanceName,
                 ApplicationUrl = _configService.ApplicationUrl,
@@ -188,6 +191,7 @@ namespace NzbDrone.Core.Notifications.Webhook
 
             return new WebhookManualInteractionPayload
             {
+                MovieVersion = message.MovieVersion,
                 EventType = WebhookEventType.ManualInteractionRequired,
                 InstanceName = _configFileProvider.InstanceName,
                 ApplicationUrl = _configService.ApplicationUrl,

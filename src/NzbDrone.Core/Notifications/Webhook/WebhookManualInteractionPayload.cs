@@ -4,6 +4,7 @@ namespace NzbDrone.Core.Notifications.Webhook
 {
     public class WebhookManualInteractionPayload : WebhookPayload
     {
+        public MovieVersionInfo MovieVersion { get; set; }
         public WebhookMovie Movie { get; set; }
         public WebhookDownloadClientItem DownloadInfo { get; set; }
         public string DownloadClient { get; set; }

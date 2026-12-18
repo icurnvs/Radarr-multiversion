@@ -145,6 +145,7 @@ namespace NzbDrone.Core.Movies
                         MinimumAvailability = collection.MinimumAvailability,
                         AddOptions = new AddMovieOptions
                         {
+                            MovieVersionSetId = collection.MovieVersionSetId,
                             SearchForMovie = collection.SearchOnAdd,
                             AddMethod = AddMovieMethod.Collection
                         },

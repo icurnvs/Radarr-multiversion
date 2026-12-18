@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using NzbDrone.Core.CustomFormats;
 using NzbDrone.Core.History;
 using NzbDrone.Core.Languages;
@@ -42,7 +43,8 @@ namespace Radarr.Api.V3.History
             }
 
             var customFormats = formatCalculator.ParseCustomFormat(model, model.Movie);
-            var customFormatScore = model.Movie.QualityProfile.CalculateCustomFormatScore(customFormats);
+            var version = model.Movie.Versions.FirstOrDefault(v => v.Id == model.MovieVersionId);
+            var customFormatScore = (version?.QualityProfile ?? model.Movie.QualityProfile).CalculateCustomFormatScore(customFormats);
 
             return new HistoryResource
             {
@@ -51,7 +53,7 @@ namespace Radarr.Api.V3.History
                 MovieId = model.MovieId,
                 MovieVersionId = model.MovieVersionId,
                 MovieVersionRevision = model.MovieVersionRevision,
-                MovieVersionLabel = model.MovieVersionLabel,
+                MovieVersionLabel = model.MovieVersionLabel ?? version?.Label,
                 SourceTitle = model.SourceTitle,
                 Languages = model.Languages,
                 Quality = model.Quality,

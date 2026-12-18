@@ -115,6 +115,7 @@ namespace NzbDrone.Core.ImportLists
                     ImdbId = report.ImdbId,
                     AddOptions = new AddMovieOptions
                     {
+                        MovieVersionSetId = importList.MovieVersionSetId,
                         SearchForMovie = monitorType != MonitorTypes.None && importList.SearchOnAdd,
                         Monitor = monitorType,
                         AddMethod = AddMovieMethod.List

@@ -10,6 +10,7 @@ namespace NzbDrone.Core.MovieStats
     public interface IMovieStatisticsRepository
     {
         List<MovieStatistics> MovieStatistics();
+        List<MovieStatistics> MovieStatistics(int[] movieIds);
         List<MovieStatistics> MovieStatistics(int movieId);
     }
 
@@ -23,6 +24,13 @@ namespace NzbDrone.Core.MovieStats
         public MovieStatisticsRepository(IMainDatabase database)
         {
             _database = database;
+        }
+
+        public List<MovieStatistics> MovieStatistics(int[] movieIds)
+        {
+            return MapResults(
+                Query(MoviesBuilder().Where<Movie>(x => movieIds.Contains(x.Id)), _selectMoviesTemplate),
+                Query(MovieFilesBuilder().Where<MovieFile>(x => movieIds.Contains(x.MovieId)), _selectMovieFilesTemplate));
         }
 
         public List<MovieStatistics> MovieStatistics()

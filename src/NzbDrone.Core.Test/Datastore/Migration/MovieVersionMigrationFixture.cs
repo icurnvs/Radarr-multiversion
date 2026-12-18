@@ -73,7 +73,7 @@ public class MovieVersionMigrationFixture : DbTest
         upgraded[0].MovieFileId.Should().Be(files[0].Id);
         upgraded[1].MovieFileId.Should().Be(0);
         using var connection = legacy.OpenConnection();
-        connection.ExecuteScalar<int>("""SELECT COUNT(*) FROM "MovieVersionMigrations" """).Should().Be(1);
+        connection.ExecuteScalar<int>("""SELECT COUNT(*) FROM "MovieVersionMigrations" """).Should().Be(2);
         database.Migration.Should().Be(243);
         warnings.Logs.Should().ContainSingle().Which.Should().Contain("1 unassigned files and 1 stale movie file references");
     }

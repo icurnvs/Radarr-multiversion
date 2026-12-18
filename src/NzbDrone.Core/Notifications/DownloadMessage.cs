@@ -8,6 +8,7 @@ namespace NzbDrone.Core.Notifications
 {
     public class DownloadMessage
     {
+        public MovieVersionInfo MovieVersion => MovieVersionInfo.From(Movie, MovieInfo?.MovieVersionId ?? MovieFile?.MovieVersionId);
         public string Message { get; set; }
         public Movie Movie { get; set; }
         public LocalMovie MovieInfo { get; set; }

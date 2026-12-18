@@ -2,6 +2,8 @@ namespace NzbDrone.Core.Movies
 {
     public class AddMovieOptions : MonitoringOptions
     {
+        public int? MovieVersionSetId { get; set; }
+        public int? MovieVersionSetRevision { get; set; }
         public bool SearchForMovie { get; set; }
         public AddMovieMethod AddMethod { get; set; }
     }

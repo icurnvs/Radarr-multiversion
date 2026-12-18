@@ -82,6 +82,7 @@ namespace Radarr.Api.V3.Movies
         public Ratings Ratings { get; set; }
         public MovieFileResource MovieFile { get; set; }
         public List<MovieVersionResource> Versions { get; set; }
+        public List<int> WantedVersionIds { get; set; }
         public bool RequiresVersionSelection { get; set; }
         public MovieCollectionResource Collection { get; set; }
         public float Popularity { get; set; }
@@ -101,14 +102,16 @@ namespace Radarr.Api.V3.Movies
 
     public static class MovieResourceMapper
     {
-        public static MovieResource ToResource(this Movie model, int availDelay, MovieTranslation movieTranslation = null, IUpgradableSpecification upgradableSpecification = null, ICustomFormatCalculationService formatCalculationService = null)
+        public static MovieResource ToResource(this Movie model, int availDelay, MovieTranslation movieTranslation = null, IUpgradableSpecification upgradableSpecification = null, ICustomFormatCalculationService formatCalculationService = null, bool includeFileCustomFormats = true)
         {
             if (model == null)
             {
                 return null;
             }
 
-            var movieFile = model.MovieFile?.ToResource(model, upgradableSpecification, formatCalculationService);
+            // The movie index needs version cutoffs, but parsing every file for its full list
+            // of formats is unnecessary when the profile has no score requirement.
+            var movieFile = model.MovieFile?.ToResource(model, upgradableSpecification, includeFileCustomFormats ? formatCalculationService : null);
 
             var translatedTitle = movieTranslation?.Title ?? model.Title;
             var translatedOverview = movieTranslation?.Overview ?? model.MovieMetadata.Value.Overview;
@@ -137,7 +140,7 @@ namespace Radarr.Api.V3.Movies
                 SecondaryYear = model.MovieMetadata.Value.SecondaryYear,
 
                 MovieFileId = movieFile?.Id ?? model.MovieFileId,
-                Versions = model.Versions?.Select(v => v.ToResource()).ToList(),
+                Versions = model.Versions?.Select(v => v.ToResource(MovieVersionStatus.Evaluate(model, v, upgradableSpecification, formatCalculationService))).ToList(),
                 RequiresVersionSelection = model.RequiresVersionSelection,
                 HasFile = movieFile != null || model.HasFile,
 

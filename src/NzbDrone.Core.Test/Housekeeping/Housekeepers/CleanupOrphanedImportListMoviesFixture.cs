@@ -18,6 +18,7 @@ namespace NzbDrone.Core.Test.Housekeeping.Housekeepers
         public void Setup()
         {
             _importList = Builder<ImportListDefinition>.CreateNew()
+                                                       .With(h => h.MovieVersionSetId = null)
                                                        .BuildNew();
         }
 

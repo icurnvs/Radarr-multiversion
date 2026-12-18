@@ -3,6 +3,7 @@ using System.Linq;
 using NzbDrone.Common.Cache;
 using NzbDrone.Core.CustomFormats.Events;
 using NzbDrone.Core.Messaging.Events;
+using NzbDrone.Core.Movies.Events;
 
 namespace NzbDrone.Core.CustomFormats
 {
@@ -51,12 +52,14 @@ namespace NzbDrone.Core.CustomFormats
         {
             _formatRepository.Update(customFormat);
             _cache.Clear();
+            _eventAggregator.PublishEvent(new MovieVersionStatusChangedEvent());
         }
 
         public void Update(List<CustomFormat> customFormat)
         {
             _formatRepository.UpdateMany(customFormat);
             _cache.Clear();
+            _eventAggregator.PublishEvent(new MovieVersionStatusChangedEvent());
         }
 
         public CustomFormat Insert(CustomFormat customFormat)
@@ -66,6 +69,7 @@ namespace NzbDrone.Core.CustomFormats
             _cache.Clear();
 
             _eventAggregator.PublishEvent(new CustomFormatAddedEvent(result));
+            _eventAggregator.PublishEvent(new MovieVersionStatusChangedEvent());
 
             return result;
         }
@@ -79,6 +83,7 @@ namespace NzbDrone.Core.CustomFormats
 
             _formatRepository.Delete(id);
             _cache.Clear();
+            _eventAggregator.PublishEvent(new MovieVersionStatusChangedEvent());
         }
 
         public void Delete(List<int> ids)
@@ -94,6 +99,7 @@ namespace NzbDrone.Core.CustomFormats
             }
 
             _cache.Clear();
+            _eventAggregator.PublishEvent(new MovieVersionStatusChangedEvent());
         }
     }
 }

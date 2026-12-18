@@ -1,5 +1,6 @@
 using FluentValidation;
 using NzbDrone.Core.ImportLists;
+using NzbDrone.Core.Movies;
 using NzbDrone.Core.Validation;
 using NzbDrone.Core.Validation.Paths;
 using NzbDrone.SignalR;
@@ -16,10 +17,15 @@ namespace Radarr.Api.V3.ImportLists
         public ImportListController(IBroadcastSignalRMessage signalRBroadcaster,
             IImportListFactory importListFactory,
             RootFolderExistsValidator rootFolderExistsValidator,
+            IMovieVersionSetService versionSets,
             QualityProfileExistsValidator qualityProfileExistsValidator)
             : base(signalRBroadcaster, importListFactory, "importlist", ResourceMapper, BulkResourceMapper)
         {
             SharedValidator.RuleFor(c => c.MinimumAvailability).NotNull();
+
+            SharedValidator.RuleFor(c => c.MovieVersionSetId)
+                .Must(id => !id.HasValue || versionSets.Exists(id.Value))
+                .WithMessage("Select an existing movie version set.");
 
             SharedValidator.RuleFor(c => c.RootFolderPath).Cascade(CascadeMode.Stop)
                 .IsValidPath()

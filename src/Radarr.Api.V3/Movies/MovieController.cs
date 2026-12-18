@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using NzbDrone.Common.Extensions;
 using NzbDrone.Core.Configuration;
+using NzbDrone.Core.CustomFormats;
 using NzbDrone.Core.Datastore.Events;
 using NzbDrone.Core.DecisionEngine.Specifications;
 using NzbDrone.Core.Languages;
@@ -32,6 +33,7 @@ namespace Radarr.Api.V3.Movies
     [V3ApiController]
     public class MovieController : RestControllerWithSignalR<MovieResource, Movie>,
                                 IHandle<MovieUpdatedEvent>,
+                                IHandle<MovieVersionStatusChangedEvent>,
                                 IHandle<MovieEditedEvent>,
                                 IHandle<MoviesDeletedEvent>,
                                 IHandle<MovieFileAddedEvent>,
@@ -49,6 +51,7 @@ namespace Radarr.Api.V3.Movies
         private readonly IRootFolderService _rootFolderService;
         private readonly IUpgradableSpecification _qualityUpgradableSpecification;
         private readonly IConfigService _configService;
+        private readonly ICustomFormatCalculationService _formats;
 
         public MovieController(IBroadcastSignalRMessage signalRBroadcaster,
                            IMovieService moviesService,
@@ -60,6 +63,7 @@ namespace Radarr.Api.V3.Movies
                            IRootFolderService rootFolderService,
                            IUpgradableSpecification qualityUpgradableSpecification,
                            IConfigService configService,
+                           ICustomFormatCalculationService formats,
                            RootFolderValidator rootFolderValidator,
                            MappedNetworkDriveValidator mappedNetworkDriveValidator,
                            MoviePathValidator moviesPathValidator,
@@ -78,6 +82,7 @@ namespace Radarr.Api.V3.Movies
             _movieStatisticsService = movieStatisticsService;
             _qualityUpgradableSpecification = qualityUpgradableSpecification;
             _configService = configService;
+            _formats = formats;
             _coverMapper = coverMapper;
             _commandQueueManager = commandQueueManager;
             _rootFolderService = rootFolderService;
@@ -154,7 +159,7 @@ namespace Radarr.Api.V3.Movies
                 foreach (var movie in movies)
                 {
                     var translation = GetTranslationFromDict(tdict, movie.MovieMetadata, translationLanguage);
-                    moviesResources.Add(movie.ToResource(availDelay, translation, _qualityUpgradableSpecification));
+                    moviesResources.Add(movie.ToResource(availDelay, translation, _qualityUpgradableSpecification, _formats, includeFileCustomFormats: false));
                 }
 
                 if (!excludeLocalCovers)
@@ -192,7 +197,7 @@ namespace Radarr.Api.V3.Movies
             var translations = _movieTranslationService.GetAllTranslationsForMovieMetadata(movie.MovieMetadataId);
             var translation = GetMovieTranslation(translations, movie.MovieMetadata, translationLanguage);
 
-            var resource = movie.ToResource(availDelay, translation, _qualityUpgradableSpecification);
+            var resource = movie.ToResource(availDelay, translation, _qualityUpgradableSpecification, _formats);
             MapCoversToLocal(resource);
             FetchAndLinkMovieStatistics(resource);
 
@@ -312,9 +317,22 @@ namespace Radarr.Api.V3.Movies
 
         private void LinkMovieStatistics(MovieResource resource, MovieStatistics movieStatistics)
         {
-            resource.Statistics = movieStatistics.ToResource();
+            resource.Statistics = movieStatistics.ToResource(resource);
             resource.HasFile = movieStatistics.MovieFileCount > 0;
             resource.SizeOnDisk = movieStatistics.SizeOnDisk;
+        }
+
+        [NonAction]
+        public void Handle(MovieVersionStatusChangedEvent message)
+        {
+            if (message.MovieId.HasValue)
+            {
+                BroadcastResourceChange(ModelAction.Updated, message.MovieId.Value);
+            }
+            else
+            {
+                BroadcastResourceChange(ModelAction.Sync);
+            }
         }
 
         [NonAction]
@@ -361,7 +379,7 @@ namespace Radarr.Api.V3.Movies
         {
             foreach (var movie in message.Movies)
             {
-                BroadcastResourceChange(ModelAction.Updated, MapToResource(movie));
+                BroadcastResourceChange(ModelAction.Updated, movie.Id);
             }
         }
 

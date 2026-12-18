@@ -8,7 +8,6 @@ using NzbDrone.Core.Messaging.Events;
 using NzbDrone.Core.Movies.AlternativeTitles;
 using NzbDrone.Core.Movies.Translations;
 using NzbDrone.Core.Profiles.Qualities;
-using NzbDrone.Core.Qualities;
 
 namespace NzbDrone.Core.Movies
 {
@@ -24,7 +23,7 @@ namespace NzbDrone.Core.Movies
         List<Movie> GetMoviesByFileId(int fileId);
         void UpdateLastSearchTime(Movie movie);
         List<Movie> GetMoviesByCollectionTmdbId(int collectionId);
-        PagingSpec<Movie> MoviesWhereCutoffUnmet(PagingSpec<Movie> pagingSpec, List<QualitiesBelowCutoff> qualitiesBelowCutoff);
+        IEnumerable<Movie> CutoffCandidates(PagingSpec<Movie> pagingSpec);
         Movie FindByPath(string path);
         Dictionary<int, string> AllMoviePaths();
         List<int> AllMovieTmdbIds();
@@ -59,6 +58,7 @@ namespace NzbDrone.Core.Movies
         {
             using var connection = _database.OpenConnection();
             using var transaction = connection.BeginTransaction();
+            var versionSets = new Dictionary<int, MovieVersionSet>();
             foreach (var movie in movies)
             {
                 if (movie.Id != 0)
@@ -66,6 +66,7 @@ namespace NzbDrone.Core.Movies
                     throw new InvalidOperationException("Cannot insert an existing movie.");
                 }
 
+                MovieVersionSetStore.PrepareAdd(connection, transaction, movie, _profileRepository, versionSets);
                 movie.MovieFileId = 0;
                 Insert(connection, transaction, movie);
                 MovieVersionStore.CreateDefault(connection, transaction, movie);
@@ -362,47 +363,71 @@ namespace NzbDrone.Core.Movies
             return Query(builder);
         }
 
-        public SqlBuilder MoviesWithoutFilesBuilder() => Builder()
-            .Where<Movie>(x => x.MovieFileId == 0)
-            .Where<Movie>(m => m.MovieMetadata.Value.Year > 0)
-            .GroupBy<Movie>(m => m.Id)
-            .GroupBy<MovieMetadata>(m => m.Id);
-
         public PagingSpec<Movie> MoviesWithoutFiles(PagingSpec<Movie> pagingSpec)
         {
-            pagingSpec.Records = GetPagedRecords(MoviesWithoutFilesBuilder(), pagingSpec, PagedQuery);
-            pagingSpec.TotalRecords = GetPagedRecordCount(MoviesWithoutFilesBuilder().SelectCountDistinct<Movie>(x => x.Id), pagingSpec);
-
+            var ids = WantedIds(pagingSpec, true);
+            pagingSpec.TotalRecords = ids.Count;
+            var offset = (long)Math.Max(0, pagingSpec.Page - 1) * pagingSpec.PageSize;
+            pagingSpec.Records = LoadOrdered(ids.Skip((int)Math.Min(offset, ids.Count)).Take(pagingSpec.PageSize)).ToList();
             return pagingSpec;
         }
 
-        public SqlBuilder MoviesWhereCutoffUnmetBuilder(List<QualitiesBelowCutoff> qualitiesBelowCutoff) => Builder()
-            .Where<Movie>(x => x.MovieFileId != 0)
-            .Where(BuildQualityCutoffWhereClause(qualitiesBelowCutoff))
-            .GroupBy<Movie>(m => m.Id)
-            .GroupBy<MovieMetadata>(m => m.Id);
-
-        public PagingSpec<Movie> MoviesWhereCutoffUnmet(PagingSpec<Movie> pagingSpec, List<QualitiesBelowCutoff> qualitiesBelowCutoff)
+        public IEnumerable<Movie> CutoffCandidates(PagingSpec<Movie> pagingSpec)
         {
-            pagingSpec.Records = GetPagedRecords(MoviesWhereCutoffUnmetBuilder(qualitiesBelowCutoff), pagingSpec, PagedQuery);
-            pagingSpec.TotalRecords = GetPagedRecordCount(MoviesWhereCutoffUnmetBuilder(qualitiesBelowCutoff).SelectCountDistinct<Movie>(x => x.Id), pagingSpec);
-
-            return pagingSpec;
+            return LoadOrdered(WantedIds(pagingSpec, false));
         }
 
-        private string BuildQualityCutoffWhereClause(List<QualitiesBelowCutoff> qualitiesBelowCutoff)
+        private List<int> WantedIds(PagingSpec<Movie> pagingSpec, bool missing)
         {
-            var clauses = new List<string>();
-
-            foreach (var profile in qualitiesBelowCutoff)
+            // A correlated existence test keeps each movie on one page, even if several
+            // versions qualify. Pausing the parent does not rewrite its child switches.
+            var builder = new SqlBuilder(_database.DatabaseType);
+            AddFilters(builder, pagingSpec);
+            if (missing)
             {
-                foreach (var belowCutoff in profile.QualityIds)
-                {
-                    clauses.Add(string.Format($"(\"{_table}\".\"QualityProfileId\" = {profile.ProfileId} AND \"MovieFiles\".\"Quality\" LIKE '%_quality_: {belowCutoff},%')"));
-                }
+                builder.Where<Movie>(movie => movie.MovieMetadata.Value.Year > 0);
             }
 
-            return string.Format("({0})", string.Join(" OR ", clauses));
+            var fileFilter = missing ? "IS NULL" : "IS NOT NULL";
+            var profileFilter = missing ? string.Empty : """AND p."UpgradeAllowed" """;
+            builder.Where($"""
+                EXISTS (
+                    SELECT 1 FROM "MovieVersions" v
+                    JOIN "QualityProfiles" p ON p."Id" = v."QualityProfileId"
+                    LEFT JOIN "MovieFiles" f ON f."MovieVersionId" = v."Id" AND f."MovieId" = v."MovieId"
+                    WHERE v."MovieId" = "Movies"."Id" AND v."Monitored" AND NOT v."NeedsReview"
+                    AND f."Id" {fileFilter} {profileFilter}
+                    AND (v."Cut" IS NOT NULL OR v."Presentation" IS NOT NULL OR v."Remastered" IS NOT NULL OR v."Resolution" IS NOT NULL
+                         OR NOT EXISTS (SELECT 1 FROM "MovieFiles" u WHERE u."MovieId" = v."MovieId" AND u."MovieVersionId" IS NULL))
+                )
+                """);
+
+            var key = TableMapping.Mapper.GetSortKey(pagingSpec.SortKey ?? "Movies.Id");
+            var direction = pagingSpec.SortDirection == SortDirection.Descending ? "DESC" : "ASC";
+            builder.OrderBy($"\"{key.Table ?? _table}\".\"{key.Column}\" {direction}, \"Movies\".\"Id\"");
+            var query = builder.AddTemplate("""
+                SELECT "Movies"."Id" FROM "Movies"
+                JOIN "MovieMetadata" ON "Movies"."MovieMetadataId" = "MovieMetadata"."Id"
+                /**where**/ /**orderby**/
+                """).LogQuery();
+
+            using var connection = _database.OpenConnection();
+            return connection.Query<int>(query.RawSql, query.Parameters).AsList();
+        }
+
+        private IEnumerable<Movie> LoadOrdered(IEnumerable<int> ids)
+        {
+            foreach (var batch in ids.Chunk(250))
+            {
+                var movies = Query(m => batch.Contains(m.Id)).ToDictionary(m => m.Id);
+                foreach (var id in batch)
+                {
+                    if (movies.TryGetValue(id, out var movie))
+                    {
+                        yield return movie;
+                    }
+                }
+            }
         }
 
         public Movie FindByPath(string path)

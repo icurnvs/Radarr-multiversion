@@ -39,6 +39,23 @@ namespace Radarr.Api.V3.History
             _failedDownloadService = failedDownloadService;
         }
 
+        private List<MovieHistory> LinkVersions(List<MovieHistory> rows)
+        {
+            // History joins the movie default. Resolve the current profile for versioned rows
+            // in batches and keep the original recorded label even after a rename or deletion.
+            var movies = rows.Where(h => h.MovieVersionId.HasValue).Select(h => h.MovieId).Distinct()
+                .Chunk(500).SelectMany(ids => _movieService.GetMovies(ids)).ToDictionary(m => m.Id);
+            foreach (var row in rows)
+            {
+                if (movies.TryGetValue(row.MovieId, out var movie))
+                {
+                    row.Movie = movie;
+                }
+            }
+
+            return rows;
+        }
+
         protected HistoryResource MapToResource(MovieHistory model, bool includeMovie)
         {
             if (model.Movie == null)
@@ -50,12 +67,13 @@ namespace Radarr.Api.V3.History
 
             if (includeMovie)
             {
-                resource.Movie = model.Movie.ToResource(0);
+                resource.Movie = model.Movie.ToResource(0, null, _upgradableSpecification, _formatCalculator);
             }
 
             if (model.Movie != null)
             {
-                resource.QualityCutoffNotMet = _upgradableSpecification.QualityCutoffNotMet(model.Movie.QualityProfile, model.Quality);
+                var profile = model.Movie.Versions.FirstOrDefault(v => v.Id == model.MovieVersionId)?.QualityProfile ?? model.Movie.QualityProfile;
+                resource.QualityCutoffNotMet = _upgradableSpecification.QualityCutoffNotMet(profile, model.Quality);
             }
 
             return resource;
@@ -92,21 +110,23 @@ namespace Radarr.Api.V3.History
                 pagingSpec.FilterExpressions.Add(h => movieIds.Contains(h.MovieId));
             }
 
-            return TypedResults.Ok(pagingSpec.ApplyToPage(h => _historyService.Paged(pagingSpec, languages, quality), h => MapToResource(h, includeMovie)));
+            var page = _historyService.Paged(pagingSpec, languages, quality);
+            LinkVersions(page.Records);
+            return TypedResults.Ok(page.ApplyToPage(p => p, h => MapToResource(h, includeMovie)));
         }
 
         [HttpGet("since")]
         [Produces("application/json")]
         public Ok<List<HistoryResource>> GetHistorySince(DateTime date, MovieHistoryEventType? eventType = null, bool includeMovie = false)
         {
-            return TypedResults.Ok(_historyService.Since(date, eventType).Select(h => MapToResource(h, includeMovie)).ToList());
+            return TypedResults.Ok(LinkVersions(_historyService.Since(date, eventType)).Select(h => MapToResource(h, includeMovie)).ToList());
         }
 
         [HttpGet("movie")]
         [Produces("application/json")]
         public Ok<List<HistoryResource>> GetMovieHistory(int movieId, MovieHistoryEventType? eventType = null, bool includeMovie = false)
         {
-            return TypedResults.Ok(_historyService.GetByMovieId(movieId, eventType).Select(h => MapToResource(h, includeMovie)).ToList());
+            return TypedResults.Ok(LinkVersions(_historyService.GetByMovieId(movieId, eventType)).Select(h => MapToResource(h, includeMovie)).ToList());
         }
 
         [HttpPost("failed/{id}")]

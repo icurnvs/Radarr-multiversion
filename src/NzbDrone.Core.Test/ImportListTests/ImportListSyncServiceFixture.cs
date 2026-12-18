@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using FizzWare.NBuilder;
+using FluentAssertions;
 using Moq;
 using NUnit.Framework;
 using NzbDrone.Core.Configuration;
@@ -133,6 +134,32 @@ namespace NzbDrone.Core.Test.ImportList
             _importLists.Add(mockImportList.Object);
 
             return mockImportList;
+        }
+
+        [TestCase(null)]
+        [TestCase(32)]
+        public void repeated_sync_only_applies_the_selected_set_to_new_movies_once(int? setId)
+        {
+            _importListFetch.Movies.ForEach(m => m.ListId = 1);
+            GivenList(1, true);
+            GivenCleanLevel("disabled");
+            Mocker.GetMock<IImportListFactory>().Setup(s => s.Get(1))
+                .Returns(new ImportListDefinition { Id = 1, EnableAuto = true, MovieVersionSetId = setId });
+            var library = new List<int>();
+            var additions = new List<Movie>();
+            Mocker.GetMock<IMovieService>().Setup(s => s.AllMovieTmdbIds()).Returns(library);
+            Mocker.GetMock<IAddMovieService>().Setup(s => s.AddMovies(It.IsAny<List<Movie>>(), true))
+                .Callback<List<Movie>, bool>((movies, _) =>
+                {
+                    library.AddRange(movies.Select(m => m.TmdbId));
+                    additions.AddRange(movies);
+                });
+
+            Subject.Execute(_commandAll);
+            Subject.Execute(_commandAll);
+
+            additions.Should().HaveCount(5).And.OnlyContain(m => m.AddOptions.MovieVersionSetId == setId && m.AddOptions.AddMethod == AddMovieMethod.List);
+            Mocker.GetMock<IAddMovieService>().Verify(s => s.AddMovies(It.IsAny<List<Movie>>(), true), Times.Once());
         }
 
         [Test]

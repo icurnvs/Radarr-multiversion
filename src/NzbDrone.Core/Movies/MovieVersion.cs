@@ -1,5 +1,6 @@
 using System;
 using NzbDrone.Core.Datastore;
+using NzbDrone.Core.MediaFiles;
 using NzbDrone.Core.Profiles.Qualities;
 
 namespace NzbDrone.Core.Movies;
@@ -20,6 +21,7 @@ public class MovieVersion : ModelBase
     public DateTime? LastSearchTime { get; set; }
 
     // The file owns the association. These fields are projected for reads only.
+    internal MovieFile AssignedFile { get; set; }
     public int? MovieFileId { get; set; }
     public string RelativePath { get; set; }
     public QualityProfile QualityProfile { get; set; }

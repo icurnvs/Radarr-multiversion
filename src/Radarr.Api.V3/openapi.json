@@ -1519,7 +1519,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Page by movie. Each record includes wantedVersionIds for the below-cutoff versions on this page."
       }
     },
     "/api/v3/delayprofile": {
@@ -4733,7 +4734,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Page by movie. Each record includes wantedVersionIds for the missing versions on this page."
       }
     },
     "/api/v3/movie": {
@@ -5707,6 +5709,326 @@
             "description": "Version conflict or assignment changed"
           }
         }
+      }
+    },
+    "/api/v3/movieversionset": {
+      "get": {
+        "tags": [
+          "MovieVersionSet"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MovieVersionSetResource"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "MovieVersionSet"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovieVersionSetResource"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovieVersionSetResource"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovieVersionSetResource"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieVersionSetResource"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid version set or request"
+          },
+          "409": {
+            "description": "Revision conflict or version set in use"
+          }
+        }
+      }
+    },
+    "/api/v3/movieversionset/{id}": {
+      "get": {
+        "tags": [
+          "MovieVersionSet"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieVersionSetResource"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Movie or version set not found"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "MovieVersionSet"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovieVersionSetResource"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovieVersionSetResource"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovieVersionSetResource"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieVersionSetResource"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Movie or version set not found"
+          },
+          "400": {
+            "description": "Invalid version set or request"
+          },
+          "409": {
+            "description": "Revision conflict or version set in use"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "MovieVersionSet"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Movie or version set not found"
+          },
+          "400": {
+            "description": "Invalid version set or request"
+          },
+          "409": {
+            "description": "Revision conflict or version set in use"
+          }
+        }
+      }
+    },
+    "/api/v3/movieversionset/{id}/preview": {
+      "post": {
+        "tags": [
+          "MovieVersionSet"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovieVersionSetRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovieVersionSetRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovieVersionSetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MovieVersionSetResultResource"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Movie or version set not found"
+          },
+          "400": {
+            "description": "Invalid version set or request"
+          },
+          "409": {
+            "description": "Revision conflict or version set in use"
+          }
+        },
+        "description": "Show additions and skipped versions for the selected movies without making changes."
+      }
+    },
+    "/api/v3/movieversionset/{id}/apply": {
+      "post": {
+        "tags": [
+          "MovieVersionSet"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovieVersionSetRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovieVersionSetRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovieVersionSetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MovieVersionSetResultResource"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Movie or version set not found"
+          },
+          "400": {
+            "description": "Invalid version set or request"
+          },
+          "409": {
+            "description": "Revision conflict or version set in use"
+          }
+        },
+        "description": "Add missing versions from the previewed set revision. Preserve existing defaults, profiles and file assignments."
       }
     },
     "/api/v3/config/naming": {
@@ -8086,6 +8408,16 @@
           "monitor": {
             "$ref": "#/components/schemas/MonitorTypes"
           },
+          "movieVersionSetId": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "movieVersionSetRevision": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
           "searchForMovie": {
             "type": "boolean"
           },
@@ -8530,6 +8862,11 @@
           },
           "rootFolderPath": {
             "type": "string",
+            "nullable": true
+          },
+          "movieVersionSetId": {
+            "type": "integer",
+            "format": "int32",
             "nullable": true
           },
           "qualityProfileId": {
@@ -10106,6 +10443,11 @@
             "type": "string",
             "nullable": true
           },
+          "movieVersionSetId": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
           "qualityProfileId": {
             "type": "integer",
             "format": "int32"
@@ -11042,6 +11384,11 @@
           "monitored": {
             "type": "boolean"
           },
+          "movieVersionSetId": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
           "qualityProfileId": {
             "type": "integer",
             "format": "int32"
@@ -11667,6 +12014,16 @@
             },
             "nullable": true
           },
+          "wantedVersionIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "nullable": true,
+            "readOnly": true,
+            "description": "Versions matching this Wanted view. Pass as movieVersionIds on a MoviesSearch command to search only these versions."
+          },
           "requiresVersionSelection": {
             "type": "boolean"
           },
@@ -11730,6 +12087,10 @@
       "MovieStatisticsResource": {
         "type": "object",
         "properties": {
+          "movieFileCount": {
+            "type": "integer",
+            "format": "int32"
+          },
           "versionCount": {
             "type": "integer",
             "format": "int32"
@@ -11738,7 +12099,23 @@
             "type": "integer",
             "format": "int32"
           },
-          "movieFileCount": {
+          "monitoredVersionCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "availableMonitoredVersionCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "missingVersionCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "cutoffUnmetVersionCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unassignedFileCount": {
             "type": "integer",
             "format": "int32"
           },
@@ -11881,6 +12258,19 @@
             "type": "string",
             "nullable": true
           },
+          "wantedMissing": {
+            "type": "boolean",
+            "readOnly": true
+          },
+          "wantedCutoff": {
+            "type": "boolean",
+            "readOnly": true
+          },
+          "upgradeReason": {
+            "type": "string",
+            "nullable": true,
+            "readOnly": true
+          },
           "needsReview": {
             "type": "boolean"
           },
@@ -11888,6 +12278,84 @@
             "type": "string",
             "nullable": true,
             "readOnly": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "MovieVersionSetRequest": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "movieIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "nullable": false,
+            "minItems": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "revision",
+          "movieIds"
+        ]
+      },
+      "MovieVersionSetResource": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string",
+            "nullable": false
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MovieVersionResource"
+            },
+            "nullable": false,
+            "minItems": 1,
+            "description": "Distinct version labels and criteria with exactly one default."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "versions"
+        ]
+      },
+      "MovieVersionSetResultResource": {
+        "type": "object",
+        "properties": {
+          "movieId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "added": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MovieVersionResource"
+            },
+            "nullable": true
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MovieVersionResource"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false

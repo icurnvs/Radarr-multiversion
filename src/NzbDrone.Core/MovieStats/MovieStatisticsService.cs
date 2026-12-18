@@ -6,6 +6,7 @@ namespace NzbDrone.Core.MovieStats
     public interface IMovieStatisticsService
     {
         List<MovieStatistics> MovieStatistics();
+        List<MovieStatistics> MovieStatistics(int[] movieIds);
         MovieStatistics MovieStatistics(int movieId);
     }
 
@@ -16,6 +17,11 @@ namespace NzbDrone.Core.MovieStats
         public MovieStatisticsService(IMovieStatisticsRepository movieStatisticsRepository)
         {
             _movieStatisticsRepository = movieStatisticsRepository;
+        }
+
+        public List<MovieStatistics> MovieStatistics(int[] movieIds)
+        {
+            return _movieStatisticsRepository.MovieStatistics(movieIds);
         }
 
         public List<MovieStatistics> MovieStatistics()

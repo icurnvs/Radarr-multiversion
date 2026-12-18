@@ -50,6 +50,14 @@ namespace NzbDrone.Core.Test.Profiles
         }
 
         [Test]
+        public void cannot_delete_profile_used_only_by_a_version_set()
+        {
+            Mocker.GetMock<IMovieVersionSetService>().Setup(s => s.UsesProfile(12)).Returns(true);
+            Assert.Throws<QualityProfileInUseException>(() => Subject.Delete(12));
+            Mocker.GetMock<IQualityProfileRepository>().Verify(s => s.Delete(12), Times.Never());
+        }
+
+        [Test]
         public void should_not_be_able_to_delete_profile_if_assigned_to_movie()
         {
             var movieList = Builder<Movie>.CreateListOfSize(3)

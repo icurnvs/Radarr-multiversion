@@ -14,7 +14,6 @@ using NzbDrone.Core.MovieStats;
 using NzbDrone.SignalR;
 using Radarr.Api.V3.Movies;
 using Radarr.Http;
-using Radarr.Http.Extensions;
 
 namespace Radarr.Api.V3.Wanted
 {
@@ -59,7 +58,7 @@ namespace Radarr.Api.V3.Wanted
 
             pagingSpec.FilterExpressions.Add(v => v.Monitored == monitored);
 
-            var resource = pagingSpec.ApplyToPage(_movieService.MoviesWithoutFiles, v => MapToResource(v));
+            var resource = MapWanted(_movieService.MoviesWithoutFiles(pagingSpec), true);
 
             return TypedResults.Ok(resource);
         }

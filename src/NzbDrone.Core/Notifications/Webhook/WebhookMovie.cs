@@ -10,6 +10,7 @@ namespace NzbDrone.Core.Notifications.Webhook
     public class WebhookMovie
     {
         public int Id { get; set; }
+        public List<MovieVersionInfo> Versions { get; set; }
         public string Title { get; set; }
         public int Year { get; set; }
         public string FilePath { get; set; }
@@ -30,6 +31,7 @@ namespace NzbDrone.Core.Notifications.Webhook
         public WebhookMovie(Movie movie, List<string> tags)
         {
             Id = movie.Id;
+            Versions = movie.Versions?.Select(v => MovieVersionInfo.From(movie, v.Id)).ToList();
             Title = movie.Title;
             Year = movie.Year;
             ReleaseDate = movie.MovieMetadata.Value.PhysicalReleaseDate().ToString("yyyy-MM-dd");

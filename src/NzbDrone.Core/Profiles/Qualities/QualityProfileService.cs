@@ -9,6 +9,7 @@ using NzbDrone.Core.Lifecycle;
 using NzbDrone.Core.Messaging.Events;
 using NzbDrone.Core.Movies;
 using NzbDrone.Core.Movies.Collections;
+using NzbDrone.Core.Movies.Events;
 using NzbDrone.Core.Qualities;
 
 namespace NzbDrone.Core.Profiles.Qualities
@@ -33,22 +34,28 @@ namespace NzbDrone.Core.Profiles.Qualities
         private readonly IQualityProfileRepository _profileRepository;
         private readonly ICustomFormatService _formatService;
         private readonly IMovieService _movieService;
+        private readonly IMovieVersionSetService _versionSets;
         private readonly IImportListFactory _importListFactory;
         private readonly IMovieCollectionService _collectionService;
+        private readonly IEventAggregator _events;
         private readonly Logger _logger;
 
         public QualityProfileService(IQualityProfileRepository profileRepository,
                               ICustomFormatService formatService,
                               IMovieService movieService,
+                              IMovieVersionSetService versionSets,
                               IImportListFactory importListFactory,
                               IMovieCollectionService collectionService,
+                              IEventAggregator events,
                               Logger logger)
         {
             _profileRepository = profileRepository;
             _formatService = formatService;
             _movieService = movieService;
+            _versionSets = versionSets;
             _importListFactory = importListFactory;
             _collectionService = collectionService;
+            _events = events;
             _logger = logger;
         }
 
@@ -60,11 +67,12 @@ namespace NzbDrone.Core.Profiles.Qualities
         public void Update(QualityProfile profile)
         {
             _profileRepository.Update(profile);
+            _events.PublishEvent(new MovieVersionStatusChangedEvent());
         }
 
         public void Delete(int id)
         {
-            if (_movieService.GetAllMovies().Any(c => c.QualityProfileId == id || c.Versions.Any(v => v.QualityProfileId == id)) ||
+            if (_versionSets.UsesProfile(id) || _movieService.GetAllMovies().Any(c => c.QualityProfileId == id || c.Versions.Any(v => v.QualityProfileId == id)) ||
                 _importListFactory.All().Any(c => c.QualityProfileId == id) || _collectionService.GetAllCollections().Any(c => c.QualityProfileId == id))
             {
                 throw new QualityProfileInUseException(id);
@@ -99,7 +107,7 @@ namespace NzbDrone.Core.Profiles.Qualities
                     Format = message.CustomFormat
                 });
 
-                Update(profile);
+                _profileRepository.Update(profile);
             }
         }
 
@@ -116,7 +124,7 @@ namespace NzbDrone.Core.Profiles.Qualities
                     profile.MinUpgradeFormatScore = 1;
                 }
 
-                Update(profile);
+                _profileRepository.Update(profile);
             }
         }
 

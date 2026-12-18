@@ -14,6 +14,7 @@ namespace NzbDrone.Core.Notifications.Webhook
         public WebhookMovieFile(MovieFile movieFile)
         {
             Id = movieFile.Id;
+            MovieVersionId = movieFile.MovieVersionId;
             RelativePath = movieFile.RelativePath;
             Path = System.IO.Path.Combine(movieFile.Movie.Path, movieFile.RelativePath);
             Quality = movieFile.Quality.Quality.Name;
@@ -32,6 +33,7 @@ namespace NzbDrone.Core.Notifications.Webhook
         }
 
         public int Id { get; set; }
+        public int? MovieVersionId { get; set; }
         public string RelativePath { get; set; }
         public string Path { get; set; }
         public string Quality { get; set; }

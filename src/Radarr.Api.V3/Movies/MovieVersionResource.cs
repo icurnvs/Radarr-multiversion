@@ -19,6 +19,9 @@ namespace Radarr.Api.V3.Movies
         public DateTime? LastSearchTime { get; set; }
         public int? MovieFileId { get; set; }
         public string RelativePath { get; set; }
+        public bool WantedMissing { get; set; }
+        public bool WantedCutoff { get; set; }
+        public string UpgradeReason { get; set; }
         public bool NeedsReview { get; set; }
         public string State => NeedsReview ? "review" : MovieFileId.HasValue ? "available" : "missing";
 
@@ -51,7 +54,7 @@ namespace Radarr.Api.V3.Movies
 
     public static class MovieVersionResourceMapper
     {
-        public static MovieVersionResource ToResource(this MovieVersion version)
+        public static MovieVersionResource ToResource(this MovieVersion version, MovieVersionStatus status = default)
         {
             return new MovieVersionResource
             {
@@ -69,6 +72,9 @@ namespace Radarr.Api.V3.Movies
                 LastSearchTime = version.LastSearchTime,
                 MovieFileId = version.MovieFileId,
                 RelativePath = version.RelativePath,
+                WantedMissing = status.Missing,
+                WantedCutoff = status.CutoffUnmet,
+                UpgradeReason = status.UpgradeReason,
                 NeedsReview = version.NeedsReview
             };
         }

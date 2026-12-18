@@ -1,11 +1,13 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using NzbDrone.Common.Extensions;
 using NzbDrone.Core.Configuration;
 using NzbDrone.Core.Datastore.Events;
+using NzbDrone.Core.Exceptions;
 using NzbDrone.Core.ImportLists.ImportExclusions;
 using NzbDrone.Core.Languages;
 using NzbDrone.Core.Messaging.Commands;
@@ -31,6 +33,7 @@ namespace Radarr.Api.V3.Collections
     {
         private readonly IMovieCollectionService _collectionService;
         private readonly IMovieService _movieService;
+        private readonly IMovieVersionSetService _versionSets;
         private readonly IMovieMetadataService _movieMetadataService;
         private readonly IMovieTranslationService _movieTranslationService;
         private readonly IImportListExclusionService _importListExclusionService;
@@ -42,6 +45,7 @@ namespace Radarr.Api.V3.Collections
         public CollectionController(IBroadcastSignalRMessage signalRBroadcaster,
                                     IMovieCollectionService collectionService,
                                     IMovieService movieService,
+                                    IMovieVersionSetService versionSets,
                                     IMovieMetadataService movieMetadataService,
                                     IMovieTranslationService movieTranslationService,
                                     IImportListExclusionService importListExclusionService,
@@ -53,6 +57,7 @@ namespace Radarr.Api.V3.Collections
         {
             _collectionService = collectionService;
             _movieService = movieService;
+            _versionSets = versionSets;
             _movieMetadataService = movieMetadataService;
             _movieTranslationService = movieTranslationService;
             _importListExclusionService = importListExclusionService;
@@ -94,6 +99,11 @@ namespace Radarr.Api.V3.Collections
         [Consumes("application/json")]
         public Results<Accepted<CollectionResource>, NotFound> UpdateCollection([FromBody] CollectionResource collectionResource)
         {
+            if (collectionResource.MovieVersionSetId is int setId && !_versionSets.Exists(setId))
+            {
+                throw new NzbDroneClientException(HttpStatusCode.BadRequest, "Select an existing movie version set.");
+            }
+
             var collection = _collectionService.GetCollection(collectionResource.Id);
 
             var model = collectionResource.ToModel(collection);

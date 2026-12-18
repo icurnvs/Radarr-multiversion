@@ -9,7 +9,9 @@ using NzbDrone.Core.DecisionEngine;
 using NzbDrone.Core.Download;
 using NzbDrone.Core.Indexers;
 using NzbDrone.Core.IndexerSearch.Definitions;
+using NzbDrone.Core.Messaging.Events;
 using NzbDrone.Core.Movies;
+using NzbDrone.Core.Movies.Events;
 using NzbDrone.Core.Movies.Translations;
 using NzbDrone.Core.Parser.Model;
 using NzbDrone.Core.Profiles.Qualities;
@@ -30,6 +32,7 @@ namespace NzbDrone.Core.IndexerSearch
         private readonly IMovieTranslationService _movieTranslationService;
         private readonly IQualityProfileService _qualityProfileService;
         private readonly IMovieVersionService _versions;
+        private readonly IEventAggregator _events;
         private readonly Logger _logger;
 
         public ReleaseSearchService(IIndexerFactory indexerFactory,
@@ -38,6 +41,7 @@ namespace NzbDrone.Core.IndexerSearch
                                 IMovieTranslationService movieTranslationService,
                                 IQualityProfileService qualityProfileService,
                                 IMovieVersionService versions,
+                                IEventAggregator events,
                                 Logger logger)
         {
             _indexerFactory = indexerFactory;
@@ -46,6 +50,7 @@ namespace NzbDrone.Core.IndexerSearch
             _movieTranslationService = movieTranslationService;
             _qualityProfileService = qualityProfileService;
             _versions = versions;
+            _events = events;
             _logger = logger;
         }
 
@@ -139,6 +144,7 @@ namespace NzbDrone.Core.IndexerSearch
                 if (criteriaBase.Movie.RequiresVersionSelection || criteriaBase.MovieVersionId.HasValue)
                 {
                     _versions.MarkSearched(criteriaBase.Movie.Id, targets.Select(v => v.Id), lastSearchTime);
+                    _events.PublishEvent(new MovieVersionStatusChangedEvent(criteriaBase.Movie.Id));
                 }
             }
 

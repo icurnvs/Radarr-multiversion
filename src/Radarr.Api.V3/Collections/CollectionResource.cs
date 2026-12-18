@@ -21,6 +21,7 @@ namespace Radarr.Api.V3.Collections
         public string Overview { get; set; }
         public bool Monitored { get; set; }
         public string RootFolderPath { get; set; }
+        public int? MovieVersionSetId { get; set; }
         public int QualityProfileId { get; set; }
         public bool SearchOnAdd { get; set; }
         public MovieStatusType MinimumAvailability { get; set; }
@@ -48,6 +49,7 @@ namespace Radarr.Api.V3.Collections
                 Monitored = model.Monitored,
                 Images = model.Images,
                 QualityProfileId = model.QualityProfileId,
+                MovieVersionSetId = model.MovieVersionSetId,
                 RootFolderPath = model.RootFolderPath,
                 MinimumAvailability = model.MinimumAvailability,
                 SearchOnAdd = model.SearchOnAdd,
@@ -76,6 +78,7 @@ namespace Radarr.Api.V3.Collections
                 Overview = resource.Overview,
                 Monitored = resource.Monitored,
                 QualityProfileId = resource.QualityProfileId,
+                MovieVersionSetId = resource.MovieVersionSetId,
                 RootFolderPath = resource.RootFolderPath,
                 SearchOnAdd = resource.SearchOnAdd,
                 MinimumAvailability = resource.MinimumAvailability,

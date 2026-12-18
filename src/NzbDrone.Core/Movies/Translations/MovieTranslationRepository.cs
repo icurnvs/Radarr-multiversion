@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using NzbDrone.Core.Datastore;
 using NzbDrone.Core.Languages;
 using NzbDrone.Core.Messaging.Events;
@@ -7,6 +8,7 @@ namespace NzbDrone.Core.Movies.Translations
 {
     public interface IMovieTranslationRepository : IBasicRepository<MovieTranslation>
     {
+        List<MovieTranslation> FindByMovieMetadataIds(int[] movieMetadataIds);
         List<MovieTranslation> FindByMovieMetadataId(int movieMetadataId);
         List<MovieTranslation> FindByLanguage(Language language);
         void DeleteForMovies(List<int> movieIds);
@@ -17,6 +19,11 @@ namespace NzbDrone.Core.Movies.Translations
         public MovieTranslationRepository(IMainDatabase database, IEventAggregator eventAggregator)
             : base(database, eventAggregator)
         {
+        }
+
+        public List<MovieTranslation> FindByMovieMetadataIds(int[] movieMetadataIds)
+        {
+            return Query(x => movieMetadataIds.Contains(x.MovieMetadataId));
         }
 
         public List<MovieTranslation> FindByMovieMetadataId(int movieMetadataId)

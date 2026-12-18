@@ -141,6 +141,7 @@ namespace NzbDrone.Core.Movies
                     Monitored = movie.AddOptions?.Monitor == MonitorTypes.MovieAndCollection,
                     SearchOnAdd = movie.AddOptions?.SearchForMovie ?? false,
                     QualityProfileId = movie.QualityProfileId,
+                    MovieVersionSetId = movie.AddOptions?.Monitor == MonitorTypes.MovieAndCollection ? movie.AddOptions.MovieVersionSetId : null,
                     MinimumAvailability = movie.MinimumAvailability,
                     RootFolderPath = _folderService.GetBestRootFolderPath(movie.Path).GetCleanPath(),
                     Tags = movie.Tags

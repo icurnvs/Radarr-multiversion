@@ -8,6 +8,11 @@ namespace NzbDrone.Core.Notifications
 {
     public class ManualInteractionRequiredMessage
     {
+        public MovieVersionInfo MovieVersion => MovieVersionInfo.From(
+            Movie,
+            RemoteMovie?.MovieVersionId ?? TrackedDownload?.DownloadItem?.MovieVersionId,
+            RemoteMovie?.MovieVersionRevision ?? TrackedDownload?.DownloadItem?.MovieVersionRevision,
+            RemoteMovie?.MovieVersionLabel ?? TrackedDownload?.DownloadItem?.MovieVersionLabel);
         public string Message { get; set; }
         public Movie Movie { get; set; }
         public RemoteMovie RemoteMovie { get; set; }

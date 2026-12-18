@@ -96,8 +96,7 @@ namespace Radarr.Api.V3.MovieFiles
 
             if (formatCalculationService != null)
             {
-                model.Movie = movie;
-                var customFormats = formatCalculationService?.ParseCustomFormat(model, model.Movie);
+                var customFormats = formatCalculationService.ParseCustomFormat(model, movie);
                 var customFormatScore = profile?.CalculateCustomFormatScore(customFormats) ?? 0;
 
                 resource.CustomFormats = customFormats.ToResource(false);

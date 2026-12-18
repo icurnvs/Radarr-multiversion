@@ -88,6 +88,7 @@ namespace NzbDrone.Core.Notifications.CustomScript
             environmentVariables.Add("Radarr_Release_CustomFormat", string.Join("|", remoteMovie.CustomFormats));
             environmentVariables.Add("Radarr_Release_CustomFormatScore", remoteMovie.CustomFormatScore.ToString());
 
+            message.MovieVersion?.AddTo(environmentVariables);
             ExecuteScript(environmentVariables);
         }
 
@@ -149,6 +150,7 @@ namespace NzbDrone.Core.Notifications.CustomScript
                 environmentVariables.Add("Radarr_DeletedRecycleBinPaths", string.Join("|", message.OldMovieFiles.Select(e => e.RecycleBinPath ?? string.Empty)));
             }
 
+            message.MovieVersion?.AddTo(environmentVariables);
             ExecuteScript(environmentVariables);
         }
 
@@ -176,6 +178,8 @@ namespace NzbDrone.Core.Notifications.CustomScript
             environmentVariables.Add("Radarr_MovieFile_PreviousRelativePaths", string.Join("|", renamedFiles.Select(e => e.PreviousRelativePath)));
             environmentVariables.Add("Radarr_MovieFile_PreviousPaths", string.Join("|", renamedFiles.Select(e => e.PreviousPath)));
 
+            environmentVariables.Add("Radarr_MovieVersion_Ids", string.Join(",", renamedFiles.Select(e => e.MovieFile.MovieVersionId)));
+            environmentVariables.Add("Radarr_MovieVersion_Labels", string.Join("|", renamedFiles.Select(e => MovieVersionInfo.From(movie, e.MovieFile.MovieVersionId)?.Label)));
             ExecuteScript(environmentVariables);
         }
 
@@ -197,6 +201,7 @@ namespace NzbDrone.Core.Notifications.CustomScript
             environmentVariables.Add("Radarr_Movie_TmdbId", movie.MovieMetadata.Value.TmdbId.ToString());
             environmentVariables.Add("Radarr_Movie_AddMethod", movie.AddOptions.AddMethod.ToString());
 
+            environmentVariables.Add("Radarr_MovieVersion_Ids", string.Join(",", movie.Versions.Select(v => v.Id)));
             ExecuteScript(environmentVariables);
         }
 
@@ -230,6 +235,7 @@ namespace NzbDrone.Core.Notifications.CustomScript
             environmentVariables.Add("Radarr_MovieFile_ReleaseGroup", movieFile.ReleaseGroup ?? string.Empty);
             environmentVariables.Add("Radarr_MovieFile_SceneName", movieFile.SceneName ?? string.Empty);
 
+            deleteMessage.MovieVersion?.AddTo(environmentVariables);
             ExecuteScript(environmentVariables);
         }
 
@@ -258,6 +264,7 @@ namespace NzbDrone.Core.Notifications.CustomScript
                 environmentVariables.Add("Radarr_Movie_Folder_Size", movie.MovieFile.Size.ToString());
             }
 
+            environmentVariables.Add("Radarr_MovieVersion_Ids", string.Join(",", movie.Versions.Select(v => v.Id)));
             ExecuteScript(environmentVariables);
         }
 
@@ -329,6 +336,7 @@ namespace NzbDrone.Core.Notifications.CustomScript
             environmentVariables.Add("Radarr_Download_Size", message.TrackedDownload.DownloadItem?.TotalSize.ToString() ?? string.Empty);
             environmentVariables.Add("Radarr_Download_Title", message.TrackedDownload.DownloadItem?.Title ?? string.Empty);
 
+            message.MovieVersion?.AddTo(environmentVariables);
             ExecuteScript(environmentVariables);
         }
 

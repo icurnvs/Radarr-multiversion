@@ -4,7 +4,6 @@ using System.Threading.Tasks;
 using FluentAssertions;
 using Moq;
 using NUnit.Framework;
-using NzbDrone.Core.CustomFormats;
 using NzbDrone.Core.Datastore;
 using NzbDrone.Core.DecisionEngine;
 using NzbDrone.Core.DecisionEngine.Specifications;
@@ -51,7 +50,8 @@ public class MovieVersionSearchFixture : CoreTest<MovieSearchService>
         }
 
         Mocker.GetMock<IMovieService>().Setup(s => s.GetMovies(It.IsAny<IEnumerable<int>>())).Returns(new List<Movie> { _movie });
-        Mocker.GetMock<IMovieService>().Setup(s => s.GetAllMovies()).Returns(new List<Movie> { _movie });
+        Mocker.GetMock<IMovieService>().Setup(s => s.MoviesWithoutFiles(It.IsAny<PagingSpec<Movie>>()))
+            .Returns(new PagingSpec<Movie> { Records = new List<Movie> { _movie } });
         Mocker.GetMock<IQueueService>().Setup(s => s.GetQueue()).Returns(_queue);
         Mocker.GetMock<ISearchForReleases>()
             .Setup(s => s.MovieSearch(_movie, It.IsAny<bool>(), false, It.IsAny<int?>(), It.IsAny<IReadOnlySet<int>>()))
@@ -73,6 +73,20 @@ public class MovieVersionSearchFixture : CoreTest<MovieSearchService>
                 _processed.AddRange(decisions.Select(d => d.RemoteMovie.MovieVersionId));
                 return Task.FromResult(new ProcessedDecisions(decisions, new List<DownloadDecision>(), new List<DownloadDecision>()));
             });
+    }
+
+    [Test]
+    public void wanted_selection_only_searches_the_selected_monitored_versions_on_this_movie()
+    {
+        Subject.Execute(new MoviesSearchCommand
+        {
+            Trigger = CommandTrigger.Manual,
+            MovieIds = new List<int> { 14 },
+            MovieVersionIds = new List<int> { 2, 2, 4, 99 }
+        });
+
+        _requested.Should().Equal(2);
+        _processed.Should().Equal(2);
     }
 
     [Test]
@@ -122,13 +136,12 @@ public class MovieVersionSearchFixture : CoreTest<MovieSearchService>
         _movie.Versions[1].MovieFileId = 51;
         Mocker.GetMock<IMovieCutoffService>().Setup(s => s.MoviesWhereCutoffUnmet(It.IsAny<PagingSpec<Movie>>()))
             .Returns(new PagingSpec<Movie> { Records = new List<Movie> { _movie } });
-        Mocker.GetMock<IMediaFileService>().Setup(s => s.GetFilesByMovie(14)).Returns(new List<MovieFile>
-        {
-            new MovieFile { Id = 50, MovieId = 14, MovieVersionId = 1, Quality = new QualityModel(Quality.Bluray1080p) },
-            new MovieFile { Id = 51, MovieId = 14, MovieVersionId = 2, Quality = new QualityModel(Quality.WEBDL2160p) }
-        });
+        _movie.Versions[0].AssignedFile = new MovieFile { Id = 50, MovieId = 14, MovieVersionId = 1, Quality = new QualityModel(Quality.Bluray1080p) };
+        _movie.Versions[1].AssignedFile = new MovieFile { Id = 51, MovieId = 14, MovieVersionId = 2, Quality = new QualityModel(Quality.WEBDL2160p) };
+        _movie.Versions[1].QualityProfile.Items = Qualities.QualityFixture.GetDefaultQualities();
+        _movie.Versions[1].QualityProfile.Cutoff = Quality.Bluray2160p.Id;
         Mocker.GetMock<IUpgradableSpecification>()
-            .Setup(s => s.CutoffNotMet(_movie.Versions[1].QualityProfile, It.Is<QualityModel>(q => q.Quality == Quality.WEBDL2160p), It.IsAny<List<CustomFormat>>(), null))
+            .Setup(s => s.QualityCutoffNotMet(_movie.Versions[1].QualityProfile, It.Is<QualityModel>(q => q.Quality == Quality.WEBDL2160p), null))
             .Returns(true);
 
         Subject.Execute(new CutoffUnmetMoviesSearchCommand());

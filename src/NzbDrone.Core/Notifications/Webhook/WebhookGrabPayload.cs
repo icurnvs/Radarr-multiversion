@@ -2,6 +2,7 @@ namespace NzbDrone.Core.Notifications.Webhook
 {
     public class WebhookGrabPayload : WebhookPayload
     {
+        public MovieVersionInfo MovieVersion { get; set; }
         public WebhookMovie Movie { get; set; }
         public WebhookRemoteMovie RemoteMovie { get; set; }
         public WebhookRelease Release { get; set; }

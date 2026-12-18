@@ -3,8 +3,11 @@ using System.Collections.Generic;
 using System.Linq;
 using FizzWare.NBuilder;
 using FluentAssertions;
+using Moq;
 using NUnit.Framework;
 using NzbDrone.Core.CustomFormats;
+using NzbDrone.Core.Datastore;
+using NzbDrone.Core.DecisionEngine.Specifications;
 using NzbDrone.Core.Extras.Subtitles;
 using NzbDrone.Core.History;
 using NzbDrone.Core.Housekeeping.Housekeepers;
@@ -12,6 +15,7 @@ using NzbDrone.Core.Languages;
 using NzbDrone.Core.MediaFiles;
 using NzbDrone.Core.Movies;
 using NzbDrone.Core.MovieStats;
+using NzbDrone.Core.Profiles;
 using NzbDrone.Core.Profiles.Qualities;
 using NzbDrone.Core.Qualities;
 using NzbDrone.Core.Test.Framework;
@@ -81,6 +85,79 @@ public class MovieVersionServiceFixture : DbTest<MovieVersionService, MovieVersi
             DateAdded = DateTime.UtcNow,
             Size = 100
         };
+    }
+
+    [Test]
+    public void missing_pages_count_movies_once_and_use_a_stable_order()
+    {
+        Subject.Add(Version("Theatrical", 2160));
+        var second = AddMovie(456);
+        var page = new PagingSpec<Movie> { Page = 1, PageSize = 1, SortKey = "Movies.Id", SortDirection = SortDirection.Descending };
+        _movies.MoviesWithoutFiles(page);
+        page.TotalRecords.Should().Be(2);
+        page.Records.Single().Id.Should().Be(second.Id);
+        page.Page++;
+        _movies.MoviesWithoutFiles(page);
+        page.Records.Single().Id.Should().Be(_movie.Id);
+        page.Records.Single().Versions.Count(v => MovieVersionStatus.IsMissing(page.Records.Single(), v)).Should().Be(2);
+
+        var single = Subject.GetByMovie(second.Id).Single();
+        single.Monitored = false;
+        Subject.Update(single);
+        page.Page = 1;
+        _movies.MoviesWithoutFiles(page);
+        page.TotalRecords.Should().Be(1);
+        page.Records.Single().Id.Should().Be(_movie.Id);
+    }
+
+    [Test]
+    public void cutoff_detects_a_negative_custom_format_score_on_a_secondary_file()
+    {
+        var version = Subject.Add(Version("Director's Cut", 2160));
+        _files.Replace(FileFor(version, "director.mkv"), 0, version.Revision);
+        var movie = _movies.Get(_movie.Id);
+        var target = movie.Versions.Single(v => v.Id == version.Id);
+        var format = new CustomFormat { Id = 7, Name = "Penalty" };
+        target.QualityProfile.FormatItems.Add(new ProfileFormatItem { Format = format, Score = -5 });
+        var formats = Mocker.GetMock<ICustomFormatCalculationService>();
+        formats.Setup(f => f.ParseCustomFormat(It.Is<MovieFile>(m => m.MovieVersionId == target.Id))).Returns(new List<CustomFormat> { format });
+        var upgrade = Mocker.Resolve<UpgradableSpecification>();
+
+        var status = MovieVersionStatus.Evaluate(movie, target, upgrade, formats.Object);
+        status.CutoffUnmet.Should().BeTrue();
+        status.UpgradeReason.Should().Contain("-5");
+        target.QualityProfile.CutoffFormatScore = -5;
+        MovieVersionStatus.Evaluate(movie, target, upgrade, formats.Object).CutoffUnmet.Should().BeFalse();
+        target.QualityProfile.CutoffFormatScore = 0;
+        target.NeedsReview = true;
+        MovieVersionStatus.Evaluate(movie, target, upgrade, formats.Object).CutoffUnmet.Should().BeFalse();
+    }
+
+    [Test]
+    public void cutoff_pages_skip_satisfied_movies_and_count_each_movie_once()
+    {
+        var first = Subject.GetByMovie(_movie.Id).Single();
+        var second = Subject.Add(Version("Director's Cut", 1080));
+        foreach (var version in new[] { first, second })
+        {
+            var file = FileFor(version, version.Id + ".mkv");
+            file.Quality = new QualityModel(Quality.WEBDL1080p);
+            _files.Replace(file, 0, version.Revision);
+        }
+
+        var other = AddMovie(456);
+        var otherVersion = Subject.GetByMovie(other.Id).Single();
+        var satisfied = FileFor(otherVersion, "other.mkv");
+        satisfied.MovieId = other.Id;
+        _files.Replace(satisfied, 0, otherVersion.Revision);
+
+        var service = new MovieCutoffService(_movies, Mocker.Resolve<UpgradableSpecification>(), Mocker.GetMock<ICustomFormatCalculationService>().Object);
+        var page = new PagingSpec<Movie> { Page = 1, PageSize = 1, SortKey = "Movies.Id", SortDirection = SortDirection.Descending };
+        service.MoviesWhereCutoffUnmet(page);
+        page.TotalRecords.Should().Be(1);
+        page.Records.Single().Id.Should().Be(_movie.Id);
+        page.Page++;
+        service.MoviesWhereCutoffUnmet(page).Records.Should().BeEmpty();
     }
 
     [Test]

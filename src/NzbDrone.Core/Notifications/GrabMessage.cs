@@ -6,6 +6,7 @@ namespace NzbDrone.Core.Notifications
 {
     public class GrabMessage
     {
+        public MovieVersionInfo MovieVersion => MovieVersionInfo.From(Movie, RemoteMovie?.MovieVersionId, RemoteMovie?.MovieVersionRevision, RemoteMovie?.MovieVersionLabel);
         public string Message { get; set; }
         public Movie Movie { get; set; }
         public RemoteMovie RemoteMovie { get; set; }

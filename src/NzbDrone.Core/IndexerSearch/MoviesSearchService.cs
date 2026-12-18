@@ -9,7 +9,6 @@ using NzbDrone.Core.Datastore;
 using NzbDrone.Core.DecisionEngine.Specifications;
 using NzbDrone.Core.Download;
 using NzbDrone.Core.Download.TrackedDownloads;
-using NzbDrone.Core.MediaFiles;
 using NzbDrone.Core.Messaging.Commands;
 using NzbDrone.Core.Movies;
 using NzbDrone.Core.Queue;
@@ -23,7 +22,6 @@ namespace NzbDrone.Core.IndexerSearch
         private readonly ISearchForReleases _releaseSearchService;
         private readonly IProcessDownloadDecisions _processDownloadDecisions;
         private readonly IQueueService _queueService;
-        private readonly IMediaFileService _files;
         private readonly IUpgradableSpecification _upgrade;
         private readonly ICustomFormatCalculationService _formats;
         private readonly Logger _logger;
@@ -33,7 +31,6 @@ namespace NzbDrone.Core.IndexerSearch
                                    ISearchForReleases releaseSearchService,
                                    IProcessDownloadDecisions processDownloadDecisions,
                                    IQueueService queueService,
-                                   IMediaFileService files,
                                    IUpgradableSpecification upgrade,
                                    ICustomFormatCalculationService formats,
                                    Logger logger)
@@ -43,7 +40,6 @@ namespace NzbDrone.Core.IndexerSearch
             _releaseSearchService = releaseSearchService;
             _processDownloadDecisions = processDownloadDecisions;
             _queueService = queueService;
-            _files = files;
             _upgrade = upgrade;
             _formats = formats;
             _logger = logger;
@@ -51,7 +47,8 @@ namespace NzbDrone.Core.IndexerSearch
 
         public void Execute(MoviesSearchCommand message)
         {
-            if (message.MovieVersionRevision.HasValue && !message.MovieVersionId.HasValue)
+            if ((message.MovieVersionRevision.HasValue && !message.MovieVersionId.HasValue) ||
+                (message.MovieVersionIds != null && (message.MovieVersionId.HasValue || message.MovieVersionIds.Count == 0)))
             {
                 return;
             }
@@ -63,29 +60,27 @@ namespace NzbDrone.Core.IndexerSearch
 
         public void Execute(MissingMoviesSearchCommand message)
         {
-            var movies = _movieService.GetAllMovies().Where(m => m.Monitored && m.Year > 0 && (!m.HasFile || m.RequiresVersionSelection));
+            var movies = _movieService.MoviesWithoutFiles(WantedSearch()).Records;
             SearchForBulkMovies(movies, message).GetAwaiter().GetResult();
         }
 
         public void Execute(CutoffUnmetMoviesSearchCommand message)
         {
-            var pagingSpec = new PagingSpec<Movie>
-            {
-                Page = 1,
-                PageSize = 100000,
-                SortDirection = SortDirection.Ascending,
-                SortKey = "Id"
-            };
+            var movies = _movieCutoffService.MoviesWhereCutoffUnmet(WantedSearch()).Records;
+            SearchForBulkMovies(movies, message).GetAwaiter().GetResult();
+        }
 
-            pagingSpec.FilterExpressions.Add(v => v.Monitored == true);
-            var legacy = _movieCutoffService.MoviesWhereCutoffUnmet(pagingSpec).Records.Where(m => !m.RequiresVersionSelection);
-            var managed = _movieService.GetAllMovies().Where(m => m.Monitored && m.RequiresVersionSelection);
-            SearchForBulkMovies(legacy.Concat(managed), message).GetAwaiter().GetResult();
+        private static PagingSpec<Movie> WantedSearch()
+        {
+            var spec = new PagingSpec<Movie> { Page = 1, PageSize = int.MaxValue, SortKey = "Movies.Id" };
+            spec.FilterExpressions.Add(m => m.Monitored == true);
+            return spec;
         }
 
         private async Task SearchForBulkMovies(IEnumerable<Movie> candidates, Command command)
         {
             var requested = command as MoviesSearchCommand;
+            var selected = requested?.MovieVersionIds?.ToHashSet();
             var manual = command.Trigger == CommandTrigger.Manual;
             var movies = candidates.DistinctBy(m => m.Id).OrderBy(m => m.LastSearchTime ?? DateTime.MinValue).ToList();
             var queued = _queueService.GetQueue().Where(q => q.Movie != null && q.TrackedDownloadState != TrackedDownloadState.FailedPending)
@@ -98,6 +93,13 @@ namespace NzbDrone.Core.IndexerSearch
                 try
                 {
                     var versionId = requested?.MovieVersionId;
+
+                    // A selected row for the unrestricted default still uses the legacy workflow.
+                    if (selected != null && (!movie.Monitored || !movie.Versions.Any(v => selected.Contains(v.Id))))
+                    {
+                        continue;
+                    }
+
                     HashSet<int> targets = null;
                     if (movie.RequiresVersionSelection || versionId.HasValue)
                     {
@@ -106,13 +108,13 @@ namespace NzbDrone.Core.IndexerSearch
                             continue;
                         }
 
-                        var currentFiles = command is CutoffUnmetMoviesSearchCommand ? _files.GetFilesByMovie(movie.Id) : null;
                         targets = movie.Versions.Where(v =>
                             (!versionId.HasValue || v.Id == versionId) &&
+                            (selected == null || selected.Contains(v.Id)) &&
                             (requested?.MovieVersionRevision == null || requested.MovieVersionRevision == v.Revision) &&
                             !queued[movie.Id].Contains(v.Id) && MovieVersionMatcher.IneligibleReason(movie, v) == null &&
-                            (command is not MissingMoviesSearchCommand || !v.MovieFileId.HasValue) &&
-                            (currentFiles == null || BelowCutoff(movie, v, currentFiles)))
+                            (command is not MissingMoviesSearchCommand || MovieVersionStatus.IsMissing(movie, v)) &&
+                            (command is not CutoffUnmetMoviesSearchCommand || MovieVersionStatus.Evaluate(movie, v, _upgrade, _formats).CutoffUnmet))
                             .Select(v => v.Id).ToHashSet();
 
                         if (targets.Count == 0)
@@ -120,7 +122,7 @@ namespace NzbDrone.Core.IndexerSearch
                             continue;
                         }
                     }
-                    else if (requested == null && queued.Contains(movie.Id))
+                    else if ((requested == null || selected != null) && queued.Contains(movie.Id))
                     {
                         continue;
                     }
@@ -142,18 +144,6 @@ namespace NzbDrone.Core.IndexerSearch
             }
 
             _logger.ProgressInfo("Completed search for {0} movies. {1} reports downloaded.", movies.Count, downloadedCount);
-        }
-
-        private bool BelowCutoff(Movie movie, MovieVersion target, List<MovieFile> files)
-        {
-            var file = files.Find(f => f.Id == target.MovieFileId && f.MovieVersionId == target.Id);
-            if (file == null || !target.QualityProfile.UpgradeAllowed)
-            {
-                return false;
-            }
-
-            var scoped = movie.ForVersion(target, file);
-            return _upgrade.CutoffNotMet(target.QualityProfile, file.Quality, _formats.ParseCustomFormat(scoped.MovieFile));
         }
     }
 }

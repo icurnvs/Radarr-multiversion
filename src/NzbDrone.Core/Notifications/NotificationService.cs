@@ -42,7 +42,7 @@ namespace NzbDrone.Core.Notifications
             _logger = logger;
         }
 
-        private string GetMessage(Movie movie, QualityModel quality)
+        private string GetMessage(Movie movie, QualityModel quality, int? versionId, string grabbedLabel = null)
         {
             var qualityString = quality.Quality.ToString();
             var imdbUrl = "https://www.imdb.com/title/" + movie.MovieMetadata.Value.ImdbId + "/";
@@ -50,6 +50,12 @@ namespace NzbDrone.Core.Notifications
             if (quality.Revision.Version > 1)
             {
                 qualityString += " Proper";
+            }
+
+            var label = grabbedLabel ?? movie.Versions.FirstOrDefault(v => v.Id == versionId)?.Label;
+            if (movie.RequiresVersionSelection && label.IsNotNullOrWhiteSpace())
+            {
+                qualityString = $"{label} · {qualityString}";
             }
 
             return string.Format("{0} ({1}) [{2}] {3}",
@@ -103,7 +109,7 @@ namespace NzbDrone.Core.Notifications
         {
             var grabMessage = new GrabMessage
             {
-                Message = GetMessage(message.Movie.Movie, message.Movie.ParsedMovieInfo.Quality),
+                Message = GetMessage(message.Movie.Movie, message.Movie.ParsedMovieInfo.Quality, message.MovieVersionId, message.MovieVersionLabel),
                 Quality = message.Movie.ParsedMovieInfo.Quality,
                 Movie = message.Movie.Movie,
                 RemoteMovie = message.Movie,
@@ -141,7 +147,7 @@ namespace NzbDrone.Core.Notifications
 
             var downloadMessage = new DownloadMessage
             {
-                Message = GetMessage(message.MovieInfo.Movie, message.MovieInfo.Quality),
+                Message = GetMessage(message.MovieInfo.Movie, message.MovieInfo.Quality, message.ImportedMovie.MovieVersionId),
                 MovieInfo = message.MovieInfo,
                 MovieFile = message.ImportedMovie,
                 Movie = message.MovieInfo.Movie,
@@ -265,7 +271,7 @@ namespace NzbDrone.Core.Notifications
 
             if (movie != null)
             {
-                mess = GetMessage(movie, message.RemoteMovie.ParsedMovieInfo.Quality);
+                mess = GetMessage(movie, message.RemoteMovie.ParsedMovieInfo.Quality, message.RemoteMovie.MovieVersionId, message.RemoteMovie.MovieVersionLabel);
             }
 
             if (mess.IsNullOrWhiteSpace() && message.TrackedDownload.DownloadItem != null)
@@ -313,7 +319,7 @@ namespace NzbDrone.Core.Notifications
         public void Handle(MovieFileDeletedEvent message)
         {
             var deleteMessage = new MovieFileDeleteMessage();
-            deleteMessage.Message = GetMessage(message.MovieFile.Movie, message.MovieFile.Quality);
+            deleteMessage.Message = GetMessage(message.MovieFile.Movie, message.MovieFile.Quality, message.MovieFile.MovieVersionId);
             deleteMessage.MovieFile = message.MovieFile;
             deleteMessage.Movie = message.MovieFile.Movie;
             deleteMessage.Reason = message.Reason;

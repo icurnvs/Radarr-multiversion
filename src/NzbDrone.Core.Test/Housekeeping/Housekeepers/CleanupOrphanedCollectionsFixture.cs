@@ -15,6 +15,7 @@ namespace NzbDrone.Core.Test.Housekeeping.Housekeepers
         public void should_delete_orphaned_collection_item()
         {
             var collection = Builder<MovieCollection>.CreateNew()
+                                              .With(h => h.MovieVersionSetId = null)
                                               .With(h => h.Id = 3)
                                               .With(h => h.TmdbId = 123456)
                                               .With(h => h.Title = "Some Credit")
@@ -29,6 +30,7 @@ namespace NzbDrone.Core.Test.Housekeeping.Housekeepers
         public void should_delete_orphaned_collection_with_meta_but_no_movie_items()
         {
             var collection = Builder<MovieCollection>.CreateNew()
+                                              .With(h => h.MovieVersionSetId = null)
                                               .With(h => h.Id = 3)
                                               .With(h => h.TmdbId = 123456)
                                               .With(h => h.Title = "Some Credit")
@@ -48,6 +50,7 @@ namespace NzbDrone.Core.Test.Housekeeping.Housekeepers
         public void should_not_delete_unorphaned_collection()
         {
             var collection = Builder<MovieCollection>.CreateNew()
+                                              .With(h => h.MovieVersionSetId = null)
                                               .With(h => h.Id = 3)
                                               .With(h => h.TmdbId = 123456)
                                               .With(h => h.Title = "Some Credit")

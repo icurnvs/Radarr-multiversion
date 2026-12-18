@@ -79,14 +79,7 @@ public class MovieVersionService : IMovieVersionService
                 DemoteDefault(connection, transaction, movie.Id);
             }
 
-            return connection.ExecuteScalar<int>("""
-                INSERT INTO "MovieVersions"
-                    ("MovieId", "Label", "Cut", "Presentation", "Remastered", "Resolution", "QualityProfileId", "Monitored", "IsDefault")
-                VALUES (@MovieId, @Label, @Cut, @Presentation, @Remastered, @Resolution, @QualityProfileId, @Monitored, @IsDefault)
-                RETURNING "Id"
-                """,
-                version,
-                transaction);
+            return MovieVersionStore.Insert(connection, transaction, version);
         });
     }
 
@@ -223,13 +216,7 @@ public class MovieVersionService : IMovieVersionService
             throw new ArgumentException("A version cannot change its movie.");
         }
 
-        version.Label = Trim(version.Label);
-        version.Cut = Trim(version.Cut);
-        version.Presentation = Trim(version.Presentation);
-        if (version.Label == null)
-        {
-            throw new ArgumentException("A version label is required.");
-        }
+        NormalizeAndValidate(version, _profiles.Find(version.QualityProfileId));
 
         if (movie.Versions.Any(v => v.Id != version.Id && SameCriteria(v, version)))
         {
@@ -240,8 +227,23 @@ public class MovieVersionService : IMovieVersionService
         {
             throw new InvalidOperationException("Choose a distinct version label.");
         }
+    }
 
-        var profile = _profiles.Find(version.QualityProfileId) ?? throw new ArgumentException("Select an existing quality profile.");
+    internal static void NormalizeAndValidate(MovieVersion version, QualityProfile profile)
+    {
+        version.Label = Trim(version.Label);
+        version.Cut = Trim(version.Cut);
+        version.Presentation = Trim(version.Presentation);
+        if (version.Label == null)
+        {
+            throw new ArgumentException("A version label is required.");
+        }
+
+        if (profile == null)
+        {
+            throw new ArgumentException("Select an existing quality profile.");
+        }
+
         if (version.Resolution is int resolution)
         {
             if (resolution is not (480 or 576 or 720 or 1080 or 2160 or 4320))
@@ -260,7 +262,7 @@ public class MovieVersionService : IMovieVersionService
 
     private static string Trim(string value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
-    private static bool SameCriteria(MovieVersion a, MovieVersion b)
+    internal static bool SameCriteria(MovieVersion a, MovieVersion b)
     {
         return MovieVersionMatcher.NormalizeCut(a.Cut) == MovieVersionMatcher.NormalizeCut(b.Cut) &&
                MovieVersionMatcher.Normalize(a.Presentation) == MovieVersionMatcher.Normalize(b.Presentation) &&

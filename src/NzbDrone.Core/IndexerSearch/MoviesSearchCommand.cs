@@ -7,6 +7,7 @@ namespace NzbDrone.Core.IndexerSearch
     {
         public List<int> MovieIds { get; set; }
         public int? MovieVersionId { get; set; }
+        public List<int> MovieVersionIds { get; set; }
         public int? MovieVersionRevision { get; set; }
         public bool IsRetry { get; set; }
 

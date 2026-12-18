@@ -3,6 +3,7 @@ using System.Linq;
 using Microsoft.AspNetCore.Mvc;
 using NzbDrone.Core.Configuration;
 using NzbDrone.Core.CustomFormats;
+using NzbDrone.Core.Datastore;
 using NzbDrone.Core.Datastore.Events;
 using NzbDrone.Core.DecisionEngine.Specifications;
 using NzbDrone.Core.Download;
@@ -14,6 +15,8 @@ using NzbDrone.Core.Movies;
 using NzbDrone.Core.Movies.Translations;
 using NzbDrone.Core.MovieStats;
 using NzbDrone.SignalR;
+using Radarr.Http;
+using Radarr.Http.Extensions;
 using Radarr.Http.REST;
 
 namespace Radarr.Api.V3.Movies
@@ -115,7 +118,30 @@ namespace Radarr.Api.V3.Movies
             return resources;
         }
 
-        private MovieTranslation GetMovieTranslation(List<MovieTranslation> translations, MovieMetadata movie, Language language)
+        protected PagingResource<MovieResource> MapWanted(PagingSpec<Movie> page, bool missing)
+        {
+            var language = (Language)_configService.MovieInfoLanguage;
+            var delay = _configService.AvailabilityDelay;
+            var batches = page.Records.Chunk(500).ToList();
+            var translations = batches.SelectMany(batch => _movieTranslationService.GetTranslationsForMovies(batch.Select(m => m.MovieMetadataId).ToArray()))
+                                      .ToLookup(t => t.MovieMetadataId);
+            var statistics = batches.SelectMany(batch => _movieStatisticsService.MovieStatistics(batch.Select(m => m.Id).ToArray()))
+                                    .ToDictionary(s => s.MovieId);
+
+            return page.ApplyToPage(p => p, movie =>
+            {
+                var translation = GetMovieTranslation(translations[movie.MovieMetadataId], movie.MovieMetadata, language);
+                var resource = movie.ToResource(delay, translation, _upgradableSpecification, _formatCalculator);
+                LinkMovieStatistics(resource, statistics.GetValueOrDefault(movie.Id) ?? new MovieStatistics());
+                _coverMapper.ConvertToLocalUrls(resource.Id, resource.Images, resource.Added);
+                resource.WantedVersionIds = resource.Versions
+                    .Where(v => missing ? v.WantedMissing : v.WantedCutoff)
+                    .Select(v => v.Id).ToList();
+                return resource;
+            });
+        }
+
+        private MovieTranslation GetMovieTranslation(IEnumerable<MovieTranslation> translations, MovieMetadata movie, Language language)
         {
             if (language == Language.Original)
             {
@@ -136,7 +162,7 @@ namespace Radarr.Api.V3.Movies
 
         private void LinkMovieStatistics(MovieResource resource, MovieStatistics movieStatistics)
         {
-            resource.Statistics = movieStatistics.ToResource();
+            resource.Statistics = movieStatistics.ToResource(resource);
             resource.HasFile = movieStatistics.MovieFileCount > 0;
             resource.SizeOnDisk = movieStatistics.SizeOnDisk;
         }
@@ -144,7 +170,7 @@ namespace Radarr.Api.V3.Movies
         [NonAction]
         public void Handle(MovieGrabbedEvent message)
         {
-            var resource = MapToResource(message.Movie.Movie);
+            var resource = GetResourceById(message.Movie.Movie.Id);
             resource.Grabbed = true;
 
             BroadcastResourceChange(ModelAction.Updated, resource);

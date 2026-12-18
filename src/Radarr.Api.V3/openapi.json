@@ -5418,6 +5418,16 @@
               "schema": {
                 "$ref": "#/components/schemas/MovieVersionResource"
               }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovieVersionResource"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovieVersionResource"
+              }
             }
           },
           "required": true
@@ -5498,6 +5508,16 @@
         "requestBody": {
           "content": {
             "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovieVersionResource"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovieVersionResource"
+              }
+            },
+            "application/*+json": {
               "schema": {
                 "$ref": "#/components/schemas/MovieVersionResource"
               }
@@ -5586,6 +5606,16 @@
         "requestBody": {
           "content": {
             "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovieVersionAssignmentResource"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovieVersionAssignmentResource"
+              }
+            },
+            "application/*+json": {
               "schema": {
                 "$ref": "#/components/schemas/MovieVersionAssignmentResource"
               }

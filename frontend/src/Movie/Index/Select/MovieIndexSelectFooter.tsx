@@ -4,10 +4,12 @@ import { createSelector } from 'reselect';
 import { useSelect } from 'App/SelectContext';
 import AppState from 'App/State/AppState';
 import { RENAME_MOVIE } from 'Commands/commandNames';
+import Button from 'Components/Link/Button';
 import SpinnerButton from 'Components/Link/SpinnerButton';
 import PageContentFooter from 'Components/Page/PageContentFooter';
 import usePrevious from 'Helpers/Hooks/usePrevious';
 import { kinds } from 'Helpers/Props';
+import ApplyVersionSetModal from 'Movie/VersionSets/ApplyVersionSetModal';
 import { saveMovieEditor } from 'Store/Actions/movieActions';
 import { fetchRootFolders } from 'Store/Actions/rootFolderActions';
 import createCommandExecutingSelector from 'Store/Selectors/createCommandExecutingSelector';
@@ -52,6 +54,7 @@ function MovieIndexSelectFooter() {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isOrganizeModalOpen, setIsOrganizeModalOpen] = useState(false);
   const [isTagsModalOpen, setIsTagsModalOpen] = useState(false);
+  const [isVersionSetModalOpen, setIsVersionSetModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isSavingMovies, setIsSavingMovies] = useState(false);
   const [isSavingTags, setIsSavingTags] = useState(false);
@@ -121,6 +124,9 @@ function MovieIndexSelectFooter() {
     [movieIds, dispatch]
   );
 
+  const onVersionsPress = useCallback(() => setIsVersionSetModalOpen(true), []);
+  const closeVersions = useCallback(() => setIsVersionSetModalOpen(false), []);
+
   const onDeletePress = useCallback(() => {
     setIsDeleteModalOpen(true);
   }, [setIsDeleteModalOpen]);
@@ -160,6 +166,15 @@ function MovieIndexSelectFooter() {
             {translate('Edit')}
           </SpinnerButton>
 
+          <Button
+            isDisabled={
+              !anySelected || isSaving || isDeleting || isOrganizingMovies
+            }
+            onPress={onVersionsPress}
+          >
+            {translate('VersionSetApply')}
+          </Button>
+
           <SpinnerButton
             kind={kinds.WARNING}
             isSpinning={isOrganizingMovies}
@@ -193,6 +208,10 @@ function MovieIndexSelectFooter() {
       <div className={styles.selected}>
         {translate('MoviesSelectedInterp', { count: selectedCount })}
       </div>
+
+      {isVersionSetModalOpen ? (
+        <ApplyVersionSetModal movieIds={movieIds} onClose={closeVersions} />
+      ) : null}
 
       <EditMoviesModal
         isOpen={isEditModalOpen}

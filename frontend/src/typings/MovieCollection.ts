@@ -9,6 +9,7 @@ interface MovieCollection extends ModelBase {
   monitored: boolean;
   minimumAvailability: MovieAvailability;
   qualityProfileId: number;
+  movieVersionSetId?: number | null;
   rootFolderPath: string;
   searchOnAdd: boolean;
   images: Image[];

@@ -20,6 +20,7 @@ import Popover from 'Components/Tooltip/Popover';
 import usePrevious from 'Helpers/Hooks/usePrevious';
 import useShowAdvancedSettings from 'Helpers/Hooks/useShowAdvancedSettings';
 import { icons, inputTypes, kinds, tooltipPositions } from 'Helpers/Props';
+import VersionSetField from 'Movie/VersionSets/VersionSetField';
 import AdvancedSettingsButton from 'Settings/AdvancedSettingsButton';
 import {
   saveImportList,
@@ -76,6 +77,7 @@ function EditImportListModalContent({
     minimumAvailability,
     rootFolderPath,
     qualityProfileId,
+    movieVersionSetId,
     searchOnAdd,
     tags,
     fields,
@@ -230,6 +232,11 @@ function EditImportListModalContent({
                 onChange={handleInputChange}
               />
             </FormGroup>
+
+            <VersionSetField
+              {...movieVersionSetId}
+              onChange={handleInputChange}
+            />
 
             <FormGroup>
               <FormLabel>{translate('RootFolder')}</FormLabel>

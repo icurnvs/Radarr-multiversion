@@ -46,6 +46,12 @@ const mapDispatchToProps = {
 
 class AddNewDiscoverMovieModalContentConnector extends Component {
 
+  componentDidUpdate(prevProps) {
+    if (prevProps.isAdding && !this.props.isAdding && !this.props.addError) {
+      this.props.onModalClose(true);
+    }
+  }
+
   //
   // Listeners
 
@@ -53,7 +59,7 @@ class AddNewDiscoverMovieModalContentConnector extends Component {
     this.props.setAddMovieDefault({ [name]: value });
   };
 
-  onAddMoviePress = () => {
+  onAddMoviePress = (versionSet) => {
     const {
       tmdbId,
       rootFolderPath,
@@ -69,12 +75,12 @@ class AddNewDiscoverMovieModalContentConnector extends Component {
       rootFolderPath: rootFolderPath.value,
       monitor: monitor.value,
       qualityProfileId: qualityProfileId.value,
+      movieVersionSetId: versionSet?.id,
+      movieVersionSetRevision: versionSet?.revision,
       minimumAvailability: minimumAvailability.value,
       searchForMovie: searchForMovie.value,
       tags: tags.value
     });
-
-    this.props.onModalClose(true);
   };
 
   //
@@ -93,6 +99,8 @@ class AddNewDiscoverMovieModalContentConnector extends Component {
 
 AddNewDiscoverMovieModalContentConnector.propTypes = {
   tmdbId: PropTypes.number.isRequired,
+  isAdding: PropTypes.bool.isRequired,
+  addError: PropTypes.object,
   rootFolderPath: PropTypes.object,
   monitor: PropTypes.object.isRequired,
   qualityProfileId: PropTypes.object,

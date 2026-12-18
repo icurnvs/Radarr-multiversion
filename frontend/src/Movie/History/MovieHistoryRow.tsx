@@ -127,6 +127,7 @@ function MovieHistoryRow({
       <HistoryDetailsModal
         isOpen={isDetailsModalOpen}
         eventType={eventType}
+        movieVersionLabel={movieVersionLabel}
         sourceTitle={sourceTitle}
         data={data}
         downloadId={downloadId}

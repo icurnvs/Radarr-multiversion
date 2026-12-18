@@ -15,6 +15,7 @@ export interface CommandBody {
   movieId?: number;
   movieIds?: number[];
   movieVersionId?: number;
+  movieVersionIds?: number[];
   movieVersionRevision?: number;
 }
 

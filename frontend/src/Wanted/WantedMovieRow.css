@@ -1,0 +1,17 @@
+.languages,
+.status {
+  composes: cell from '~Components/Table/Cells/TableRowCell.css';
+
+  width: 100px;
+}
+
+.version {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+
+  margin-top: 4px;
+  white-space: normal;
+  font-size: 12px;
+}

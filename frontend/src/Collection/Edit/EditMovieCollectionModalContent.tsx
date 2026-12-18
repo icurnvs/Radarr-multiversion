@@ -15,6 +15,7 @@ import ModalHeader from 'Components/Modal/ModalHeader';
 import usePrevious from 'Helpers/Hooks/usePrevious';
 import { inputTypes } from 'Helpers/Props';
 import MoviePoster from 'Movie/MoviePoster';
+import VersionSetField from 'Movie/VersionSets/VersionSetField';
 import {
   saveMovieCollection,
   setMovieCollectionValue,
@@ -41,6 +42,7 @@ function EditMovieCollectionModalContent({
     overview,
     monitored,
     qualityProfileId,
+    movieVersionSetId,
     minimumAvailability,
     rootFolderPath,
     searchOnAdd,
@@ -61,6 +63,7 @@ function EditMovieCollectionModalContent({
         monitored,
         minimumAvailability,
         qualityProfileId,
+        movieVersionSetId,
         rootFolderPath,
         searchOnAdd,
         tags,
@@ -72,6 +75,7 @@ function EditMovieCollectionModalContent({
     monitored,
     minimumAvailability,
     qualityProfileId,
+    movieVersionSetId,
     rootFolderPath,
     searchOnAdd,
     tags,
@@ -156,6 +160,11 @@ function EditMovieCollectionModalContent({
                   onChange={handleInputChange}
                 />
               </FormGroup>
+
+              <VersionSetField
+                {...settings.movieVersionSetId}
+                onChange={handleInputChange}
+              />
 
               <FormGroup>
                 <FormLabel>{translate('RootFolder')}</FormLabel>

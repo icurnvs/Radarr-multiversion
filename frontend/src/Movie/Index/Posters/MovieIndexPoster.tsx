@@ -1,6 +1,6 @@
 import React, { useCallback, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { MOVIE_SEARCH, REFRESH_MOVIE } from 'Commands/commandNames';
+import { REFRESH_MOVIE } from 'Commands/commandNames';
 import Icon from 'Components/Icon';
 import ImdbRating from 'Components/ImdbRating';
 import Label from 'Components/Label';
@@ -18,6 +18,7 @@ import MovieDetailsLinks from 'Movie/Details/MovieDetailsLinks';
 import EditMovieModal from 'Movie/Edit/EditMovieModal';
 import MovieIndexProgressBar from 'Movie/Index/ProgressBar/MovieIndexProgressBar';
 import MovieIndexPosterSelect from 'Movie/Index/Select/MovieIndexPosterSelect';
+import useMovieIndexSearch from 'Movie/Index/useMovieIndexSearch';
 import { Statistics } from 'Movie/Movie';
 import MoviePoster from 'Movie/MoviePoster';
 import { executeCommand } from 'Store/Actions/commandActions';
@@ -73,8 +74,6 @@ function MovieIndexPoster(props: MovieIndexPosterProps) {
     tmdbId,
     imdbId,
     youTubeTrailerId,
-    hasFile,
-    isAvailable,
     studio,
     added,
     year,
@@ -83,7 +82,6 @@ function MovieIndexPoster(props: MovieIndexPosterProps) {
     digitalRelease,
     releaseDate,
     path,
-    movieFile,
     ratings,
     popularity,
     statistics = {} as Statistics,
@@ -109,14 +107,7 @@ function MovieIndexPoster(props: MovieIndexPosterProps) {
     );
   }, [movieId, dispatch]);
 
-  const onSearchPress = useCallback(() => {
-    dispatch(
-      executeCommand({
-        name: MOVIE_SEARCH,
-        movieIds: [movieId],
-      })
-    );
-  }, [movieId, dispatch]);
+  const onSearchPress = useMovieIndexSearch(movie);
 
   const onPosterLoadError = useCallback(() => {
     setHasPosterError(true);
@@ -218,12 +209,7 @@ function MovieIndexPoster(props: MovieIndexPosterProps) {
       </div>
 
       <MovieIndexProgressBar
-        movieId={movieId}
-        movieFile={movieFile}
-        monitored={monitored}
-        hasFile={hasFile}
-        isAvailable={isAvailable}
-        status={status}
+        movie={movie}
         width={posterWidth}
         detailedProgressBar={detailedProgressBar}
         bottomRadius={false}

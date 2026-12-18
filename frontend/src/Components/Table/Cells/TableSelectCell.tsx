@@ -15,6 +15,7 @@ interface TableSelectCellProps extends Omit<TableRowCellProps, 'id'> {
 function TableSelectCell({
   className = styles.selectCell,
   id,
+  rowSpan,
   isSelected = false,
   onSelectedChange,
   ...otherProps
@@ -44,7 +45,7 @@ function TableSelectCell({
   }, [id]);
 
   return (
-    <TableRowCell className={className}>
+    <TableRowCell className={className} rowSpan={rowSpan}>
       <CheckInput
         className={styles.input}
         name={id.toString()}

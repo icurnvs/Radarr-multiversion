@@ -1,7 +1,7 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import TextTruncate from 'react-text-truncate';
-import { MOVIE_SEARCH, REFRESH_MOVIE } from 'Commands/commandNames';
+import { REFRESH_MOVIE } from 'Commands/commandNames';
 import Icon from 'Components/Icon';
 import IconButton from 'Components/Link/IconButton';
 import Link from 'Components/Link/Link';
@@ -14,6 +14,7 @@ import MovieDetailsLinks from 'Movie/Details/MovieDetailsLinks';
 import EditMovieModal from 'Movie/Edit/EditMovieModal';
 import MovieIndexProgressBar from 'Movie/Index/ProgressBar/MovieIndexProgressBar';
 import MovieIndexPosterSelect from 'Movie/Index/Select/MovieIndexPosterSelect';
+import useMovieIndexSearch from 'Movie/Index/useMovieIndexSearch';
 import { Statistics } from 'Movie/Movie';
 import MoviePoster from 'Movie/MoviePoster';
 import { executeCommand } from 'Store/Actions/commandActions';
@@ -72,8 +73,6 @@ function MovieIndexOverview(props: MovieIndexOverviewProps) {
     statistics = {} as Statistics,
     images,
     tags,
-    hasFile,
-    isAvailable,
     tmdbId,
     imdbId,
     studio,
@@ -96,14 +95,7 @@ function MovieIndexOverview(props: MovieIndexOverviewProps) {
     );
   }, [movieId, dispatch]);
 
-  const onSearchPress = useCallback(() => {
-    dispatch(
-      executeCommand({
-        name: MOVIE_SEARCH,
-        movieIds: [movieId],
-      })
-    );
-  }, [movieId, dispatch]);
+  const onSearchPress = useMovieIndexSearch(movie);
 
   const onEditMoviePress = useCallback(() => {
     setIsEditMovieModalOpen(true);
@@ -163,12 +155,7 @@ function MovieIndexOverview(props: MovieIndexOverviewProps) {
           </div>
 
           <MovieIndexProgressBar
-            movieId={movieId}
-            movieFile={movie.movieFile}
-            monitored={monitored}
-            hasFile={hasFile}
-            isAvailable={isAvailable}
-            status={status}
+            movie={movie}
             width={posterWidth}
             detailedProgressBar={overviewOptions.detailedProgressBar}
             bottomRadius={false}

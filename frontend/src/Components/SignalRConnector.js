@@ -9,7 +9,7 @@ import { fetchCommands, finishCommand, updateCommand } from 'Store/Actions/comma
 import { fetchMovies } from 'Store/Actions/movieActions';
 import { fetchQueue, fetchQueueDetails } from 'Store/Actions/queueActions';
 import { fetchRootFolders } from 'Store/Actions/rootFolderActions';
-import { fetchQualityDefinitions } from 'Store/Actions/settingsActions';
+import { fetchCustomFormats, fetchQualityDefinitions, fetchQualityProfiles } from 'Store/Actions/settingsActions';
 import { fetchHealth } from 'Store/Actions/systemActions';
 import { fetchTagDetails, fetchTags } from 'Store/Actions/tagActions';
 import { repopulatePage } from 'Utilities/pagePopulator';
@@ -48,6 +48,8 @@ const mapDispatchToProps = {
   dispatchRemoveItem: removeItem,
   dispatchFetchHealth: fetchHealth,
   dispatchFetchQualityDefinitions: fetchQualityDefinitions,
+  dispatchFetchQualityProfiles: fetchQualityProfiles,
+  dispatchFetchCustomFormats: fetchCustomFormats,
   dispatchFetchQueue: fetchQueue,
   dispatchFetchQueueDetails: fetchQueueDetails,
   dispatchFetchRootFolders: fetchRootFolders,
@@ -248,12 +250,18 @@ class SignalRConnector extends Component {
     const action = body.action;
     const section = 'movies';
 
-    if (action === 'updated') {
+    if (action === 'sync') {
+      // A changed profile or custom format can change many version cutoffs.
+      this.props.dispatchFetchQualityProfiles();
+      this.props.dispatchFetchCustomFormats();
+      this.props.dispatchFetchMovies();
+      repopulatePage('movieUpdated');
+    } else if (action === 'updated' || action === 'created') {
       this.props.dispatchUpdateItem({ section, ...body.resource });
-
       repopulatePage('movieUpdated');
     } else if (action === 'deleted') {
       this.props.dispatchRemoveItem({ section, id: body.resource.id });
+      repopulatePage('movieDeleted');
     }
   };
 
@@ -294,25 +302,11 @@ class SignalRConnector extends Component {
     this.props.dispatchSetVersion({ version });
   };
 
-  handleWantedCutoff = (body) => {
-    if (body.action === 'updated') {
-      this.props.dispatchUpdateItem({
-        section: 'wanted.cutoffUnmet',
-        updateOnly: true,
-        ...body.resource
-      });
-    }
-  };
+  // One edit can move a movie between pages or leave a different subset of
+  // versions on the same page. Re-query only the active Wanted view.
+  handleWantedCutoff = () => repopulatePage('wantedUpdated');
 
-  handleWantedMissing = (body) => {
-    if (body.action === 'updated') {
-      this.props.dispatchUpdateItem({
-        section: 'wanted.missing',
-        updateOnly: true,
-        ...body.resource
-      });
-    }
-  };
+  handleWantedMissing = () => repopulatePage('wantedUpdated');
 
   handleSystemTask = () => {
     this.props.dispatchFetchCommands();
@@ -414,6 +408,8 @@ SignalRConnector.propTypes = {
   dispatchRemoveItem: PropTypes.func.isRequired,
   dispatchFetchHealth: PropTypes.func.isRequired,
   dispatchFetchQualityDefinitions: PropTypes.func.isRequired,
+  dispatchFetchQualityProfiles: PropTypes.func.isRequired,
+  dispatchFetchCustomFormats: PropTypes.func.isRequired,
   dispatchFetchQueue: PropTypes.func.isRequired,
   dispatchFetchQueueDetails: PropTypes.func.isRequired,
   dispatchFetchRootFolders: PropTypes.func.isRequired,

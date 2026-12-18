@@ -4,8 +4,7 @@ import QueueDetails from 'Activity/Queue/QueueDetails';
 import Icon from 'Components/Icon';
 import ProgressBar from 'Components/ProgressBar';
 import { icons, kinds, sizes } from 'Helpers/Props';
-import Movie from 'Movie/Movie';
-import useMovie, { MovieEntity } from 'Movie/useMovie';
+import Movie, { MovieVersion } from 'Movie/Movie';
 import useMovieFile from 'MovieFile/useMovieFile';
 import { createQueueItemSelectorForHook } from 'Store/Selectors/createQueueItemSelector';
 import translate from 'Utilities/String/translate';
@@ -13,19 +12,16 @@ import MovieQuality from './MovieQuality';
 import styles from './MovieStatus.css';
 
 interface MovieStatusProps {
-  movieId: number;
-  movieEntity?: MovieEntity;
+  movie: Movie;
+  movieVersion?: MovieVersion;
   movieFileId: number | undefined;
 }
 
-function MovieStatus({ movieId, movieFileId }: MovieStatusProps) {
-  const {
-    isAvailable,
-    monitored,
-    grabbed = false,
-  } = useMovie(movieId) as Movie;
-
-  const queueItem = useSelector(createQueueItemSelectorForHook(movieId));
+function MovieStatus({ movie, movieVersion, movieFileId }: MovieStatusProps) {
+  const { isAvailable, monitored, grabbed } = movie;
+  const queueItem = useSelector(
+    createQueueItemSelectorForHook(movie.id, movieVersion?.id)
+  );
   const movieFile = useMovieFile(movieFileId);
 
   const hasMovieFile = !!movieFile;
@@ -52,7 +48,7 @@ function MovieStatus({ movieId, movieFileId }: MovieStatusProps) {
     );
   }
 
-  if (grabbed) {
+  if (grabbed && !movieVersion) {
     return (
       <div className={styles.center}>
         <Icon
@@ -65,7 +61,8 @@ function MovieStatus({ movieId, movieFileId }: MovieStatusProps) {
 
   if (hasMovieFile) {
     const quality = movieFile.quality;
-    const isCutoffNotMet = movieFile.qualityCutoffNotMet;
+    const isCutoffNotMet =
+      movieVersion?.wantedCutoff ?? movieFile.qualityCutoffNotMet;
 
     return (
       <div className={styles.center}>
@@ -77,6 +74,10 @@ function MovieStatus({ movieId, movieFileId }: MovieStatusProps) {
         />
       </div>
     );
+  }
+
+  if (movieFileId) {
+    return <div className={styles.center}>{translate('CutoffUnmet')}</div>;
   }
 
   if (!monitored) {

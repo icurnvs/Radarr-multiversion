@@ -273,7 +273,17 @@ function QueueRow(props: QueueRowProps) {
         }
 
         if (name === 'title') {
-          return <TableRowCell key={name}>{title}</TableRowCell>;
+          const showMovie = columns.some(
+            (c) => c.name === 'movies.sortTitle' && c.isVisible
+          );
+          return (
+            <TableRowCell key={name}>
+              {!showMovie && movieVersionLabel ? (
+                <Label>{movieVersionLabel}</Label>
+              ) : null}{' '}
+              {title}
+            </TableRowCell>
+          );
         }
 
         if (name === 'size') {

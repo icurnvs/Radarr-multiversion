@@ -222,7 +222,11 @@ export const actionHandlers = handleThunks({
       // Make sure we have a selected movie and
       // the same movie hasn't been added yet.
       if (selectedMovie && !acc.some((a) => a.tmdbId === selectedMovie.tmdbId)) {
-        const newMovie = getNewMovie(_.cloneDeep(selectedMovie), item);
+        const newMovie = getNewMovie(_.cloneDeep(selectedMovie), {
+          ...item,
+          movieVersionSetId: payload.movieVersionSetId,
+          movieVersionSetRevision: payload.movieVersionSetRevision
+        });
         newMovie.path = item.path;
 
         addedIds.push(id);

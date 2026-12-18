@@ -3,7 +3,9 @@ import { useSelector } from 'react-redux';
 import Label from 'Components/Label';
 import { kinds, sizes } from 'Helpers/Props';
 import { Kind } from 'Helpers/Props/kinds';
-import { MovieStatus } from 'Movie/Movie';
+import Movie, { MovieStatus } from 'Movie/Movie';
+import getVersionSummary from 'Movie/Versions/getVersionSummary';
+import { getVersionProgress } from 'Movie/Versions/versionStatus';
 import { createQueueItemSelectorForHook } from 'Store/Selectors/createQueueItemSelector';
 import Queue from 'typings/Queue';
 import getQueueStatusText from 'Utilities/Movie/getQueueStatusText';
@@ -52,7 +54,7 @@ function getMovieStatus(
 }
 
 interface MovieStatusLabelProps {
-  movieId: number;
+  movie: Movie;
   monitored: boolean;
   isAvailable: boolean;
   hasMovieFiles: boolean;
@@ -61,14 +63,36 @@ interface MovieStatusLabelProps {
 }
 
 function MovieStatusLabel({
-  movieId,
+  movie,
   monitored,
   isAvailable,
   hasMovieFiles,
   status,
   useLabel = false,
 }: MovieStatusLabelProps) {
-  const queueItem = useSelector(createQueueItemSelectorForHook(movieId));
+  const queueItem = useSelector(createQueueItemSelectorForHook(movie.id));
+  if (movie.requiresVersionSelection) {
+    const { total, available, missing, cutoff } = getVersionProgress(movie);
+    let state = styles.ended;
+    if (!total || !monitored) {
+      state = styles.availNotMonitored;
+    } else if (queueItem) {
+      state = styles.queue;
+    } else if (missing) {
+      state = styles.missingMonitored;
+    } else if (cutoff || available < total) {
+      state = styles.missingUnmonitored;
+    }
+
+    return (
+      <span className={state} title={getVersionSummary(movie)}>
+        {total
+          ? translate('VersionCompactProgress', { available, total })
+          : translate('VersionPausedAll')}
+        {monitored ? null : ` · ${translate('VersionParentPaused')}`}
+      </span>
+    );
+  }
 
   let movieStatus = getMovieStatus(
     status,

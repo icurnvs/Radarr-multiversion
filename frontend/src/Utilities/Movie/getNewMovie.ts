@@ -7,6 +7,8 @@ interface NewMoviePayload {
   minimumAvailability: MovieAvailability;
   tags: number[];
   searchForMovie?: boolean;
+  movieVersionSetId?: number;
+  movieVersionSetRevision?: number;
 }
 
 function getNewMovie(movie: Movie, payload: NewMoviePayload) {
@@ -17,11 +19,15 @@ function getNewMovie(movie: Movie, payload: NewMoviePayload) {
     minimumAvailability,
     tags,
     searchForMovie = false,
+    movieVersionSetId,
+    movieVersionSetRevision,
   } = payload;
 
   const addOptions = {
     monitor,
     searchForMovie,
+    movieVersionSetId,
+    movieVersionSetRevision,
   };
 
   movie.addOptions = addOptions;

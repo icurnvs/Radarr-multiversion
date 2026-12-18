@@ -10,6 +10,7 @@ import LoadingIndicator from 'Components/Loading/LoadingIndicator';
 import PageContentFooter from 'Components/Page/PageContentFooter';
 import Popover from 'Components/Tooltip/Popover';
 import { icons, inputTypes, kinds, tooltipPositions } from 'Helpers/Props';
+import BulkVersionSetButton from 'Movie/VersionSets/BulkVersionSetButton';
 import translate from 'Utilities/String/translate';
 import styles from './ImportMovieFooter.css';
 
@@ -80,6 +81,14 @@ class ImportMovieFooter extends Component {
   //
   // Listeners
 
+  onVersionSetChange = (versionSet) => {
+    this.setState({ versionSet });
+  };
+
+  onImportPress = () => {
+    this.props.onImportPress(this.state.versionSet);
+  };
+
   onInputChange = ({ name, value }) => {
     this.setState({ [name]: value });
     this.props.onInputChange({ name, value });
@@ -98,7 +107,6 @@ class ImportMovieFooter extends Component {
       isMinimumAvailabilityMixed,
       hasUnsearchedItems,
       importError,
-      onImportPress,
       onLookupPress,
       onCancelLookupPress
     } = this.props;
@@ -162,12 +170,19 @@ class ImportMovieFooter extends Component {
           </div>
 
           <div className={styles.importButtonContainer}>
+            <BulkVersionSetButton
+              count={selectedCount}
+              busy={isImporting || isLookingUpMovie}
+              value={this.state.versionSet}
+              onChange={this.onVersionSetChange}
+            />
+
             <SpinnerButton
               className={styles.importButton}
               kind={kinds.PRIMARY}
               isSpinning={isImporting}
               isDisabled={!selectedCount || isLookingUpMovie}
-              onPress={onImportPress}
+              onPress={this.onImportPress}
             >
               {translate('Import')} {selectedCount} {selectedCount > 1 ? translate('Movies') : translate('Movie')}
             </SpinnerButton>

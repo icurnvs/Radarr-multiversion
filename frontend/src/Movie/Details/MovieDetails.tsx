@@ -809,7 +809,7 @@ function MovieDetails({ movieId }: MovieDetailsProps) {
                 >
                   <span className={styles.statusName}>
                     <MovieStatusLabel
-                      movieId={id}
+                      movie={movie}
                       monitored={monitored}
                       isAvailable={isAvailable}
                       hasMovieFiles={hasMovieFiles}
@@ -820,7 +820,11 @@ function MovieDetails({ movieId }: MovieDetailsProps) {
 
                 <InfoLabel
                   className={styles.detailsInfoLabel}
-                  name={translate('QualityProfile')}
+                  name={translate(
+                    movie.requiresVersionSelection
+                      ? 'VersionDefaultProfile'
+                      : 'QualityProfile'
+                  )}
                   size={sizes.LARGE}
                 >
                   <span className={styles.qualityProfileName}>

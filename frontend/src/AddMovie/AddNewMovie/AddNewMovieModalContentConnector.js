@@ -53,7 +53,7 @@ class AddNewMovieModalContentConnector extends Component {
     this.props.setAddMovieDefault({ [name]: value });
   };
 
-  onAddMoviePress = () => {
+  onAddMoviePress = (versionSet) => {
     const {
       tmdbId,
       rootFolderPath,
@@ -69,6 +69,8 @@ class AddNewMovieModalContentConnector extends Component {
       rootFolderPath: rootFolderPath.value,
       monitor: monitor.value,
       qualityProfileId: qualityProfileId.value,
+      movieVersionSetId: versionSet?.id,
+      movieVersionSetRevision: versionSet?.revision,
       minimumAvailability: minimumAvailability.value,
       searchForMovie: searchForMovie.value,
       tags: tags.value

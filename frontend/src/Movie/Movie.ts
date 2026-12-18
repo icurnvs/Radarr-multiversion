@@ -30,6 +30,11 @@ export interface Collection {
 export interface Statistics {
   movieFileCount: number;
   versionCount?: number;
+  monitoredVersionCount?: number;
+  availableMonitoredVersionCount?: number;
+  missingVersionCount?: number;
+  cutoffUnmetVersionCount?: number;
+  unassignedFileCount?: number;
   fulfilledVersionCount?: number;
   releaseGroups: string[];
   movieFileQualities: Quality[];
@@ -55,6 +60,8 @@ export interface AlternativeTitle extends ModelBase {
 }
 
 export interface MovieAddOptions {
+  movieVersionSetId?: number;
+  movieVersionSetRevision?: number;
   monitor: MovieMonitor;
   searchForMovie: boolean;
 }
@@ -73,11 +80,16 @@ export interface MovieVersion extends ModelBase {
   movieFileId?: number | null;
   relativePath?: string | null;
   needsReview?: boolean;
+  lastSearchTime?: string;
+  wantedMissing?: boolean;
+  wantedCutoff?: boolean;
+  upgradeReason?: string;
   state?: 'review' | 'available' | 'missing';
 }
 
 interface Movie extends ModelBase {
   versions?: MovieVersion[];
+  wantedVersionIds?: number[];
   requiresVersionSelection?: boolean;
   tmdbId: number;
   imdbId?: string;

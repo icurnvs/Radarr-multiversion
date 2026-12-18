@@ -35,6 +35,7 @@ interface HistoryDetailsModalProps {
   isOpen: boolean;
   eventType: HistoryEventType;
   sourceTitle: string;
+  movieVersionLabel?: string;
   data: HistoryData;
   downloadId?: string;
   isMarkingAsFailed?: boolean;
@@ -47,6 +48,7 @@ function HistoryDetailsModal(props: HistoryDetailsModalProps) {
     isOpen,
     eventType,
     sourceTitle,
+    movieVersionLabel,
     data,
     downloadId,
     isMarkingAsFailed = false,
@@ -57,7 +59,10 @@ function HistoryDetailsModal(props: HistoryDetailsModalProps) {
   return (
     <Modal isOpen={isOpen} onModalClose={onModalClose}>
       <ModalContent onModalClose={onModalClose}>
-        <ModalHeader>{getHeaderTitle(eventType)}</ModalHeader>
+        <ModalHeader>
+          {getHeaderTitle(eventType)}
+          {movieVersionLabel ? ` — ${movieVersionLabel}` : null}
+        </ModalHeader>
 
         <ModalBody>
           <HistoryDetails

@@ -114,8 +114,12 @@ class ImportMovieConnector extends Component {
     });
   };
 
-  onImportPress = (ids) => {
-    this.props.dispatchImportMovie({ ids });
+  onImportPress = (ids, versionSet) => {
+    this.props.dispatchImportMovie({
+      ids,
+      movieVersionSetId: versionSet?.id,
+      movieVersionSetRevision: versionSet?.revision
+    });
   };
 
   //

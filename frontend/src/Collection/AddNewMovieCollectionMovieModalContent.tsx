@@ -19,6 +19,7 @@ import usePrevious from 'Helpers/Hooks/usePrevious';
 import { icons, inputTypes, kinds, tooltipPositions } from 'Helpers/Props';
 import { Image } from 'Movie/Movie';
 import MoviePoster from 'Movie/MoviePoster';
+import VersionSetField from 'Movie/VersionSets/VersionSetField';
 import {
   addMovie,
   setMovieCollectionValue,
@@ -69,6 +70,7 @@ function AddNewMovieCollectionMovieModalContent({
       rootFolderPath: collection.rootFolderPath,
       monitor: collection.monitored ? 'movieOnly' : 'none',
       qualityProfileId: collection.qualityProfileId,
+      movieVersionSetId: collection.movieVersionSetId,
       minimumAvailability: collection.minimumAvailability,
       searchForMovie: collection.searchOnAdd,
       tags: collection.tags || [],
@@ -80,6 +82,7 @@ function AddNewMovieCollectionMovieModalContent({
   const {
     monitor,
     qualityProfileId,
+    movieVersionSetId,
     minimumAvailability,
     rootFolderPath,
     searchForMovie,
@@ -102,6 +105,7 @@ function AddNewMovieCollectionMovieModalContent({
         rootFolderPath: rootFolderPath.value,
         monitor: monitor.value,
         qualityProfileId: qualityProfileId.value,
+        movieVersionSetId: movieVersionSetId.value ?? undefined,
         minimumAvailability: minimumAvailability.value,
         searchForMovie: searchForMovie.value,
         tags: tags.value,
@@ -113,6 +117,7 @@ function AddNewMovieCollectionMovieModalContent({
     rootFolderPath,
     monitor,
     qualityProfileId,
+    movieVersionSetId,
     minimumAvailability,
     searchForMovie,
     tags,
@@ -222,6 +227,11 @@ function AddNewMovieCollectionMovieModalContent({
                   onChange={handleInputChange}
                 />
               </FormGroup>
+
+              <VersionSetField
+                {...movieVersionSetId}
+                onChange={handleInputChange}
+              />
 
               <FormGroup>
                 <FormLabel>{translate('Tags')}</FormLabel>

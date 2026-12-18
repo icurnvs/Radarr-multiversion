@@ -15,6 +15,7 @@ import ModalHeader from 'Components/Modal/ModalHeader';
 import Popover from 'Components/Tooltip/Popover';
 import { icons, inputTypes, kinds, tooltipPositions } from 'Helpers/Props';
 import MoviePoster from 'Movie/MoviePoster';
+import VersionSetField from 'Movie/VersionSets/VersionSetField';
 import translate from 'Utilities/String/translate';
 import styles from './AddNewMovieModalContent.css';
 
@@ -23,12 +24,18 @@ class AddNewMovieModalContent extends Component {
   //
   // Listeners
 
+  state = { versionSet: null };
+
+  onVersionSetChange = ({ selection }) => {
+    this.setState({ versionSet: selection });
+  };
+
   onQualityProfileIdChange = ({ value }) => {
     this.props.onInputChange({ name: 'qualityProfileId', value: parseInt(value) });
   };
 
   onAddMoviePress = () => {
-    this.props.onAddMoviePress();
+    this.props.onAddMoviePress(this.state.versionSet);
   };
 
   //
@@ -41,6 +48,8 @@ class AddNewMovieModalContent extends Component {
       overview,
       images,
       isAdding,
+      validationErrors,
+      validationWarnings,
       rootFolderPath,
       monitor,
       qualityProfileId,
@@ -83,7 +92,10 @@ class AddNewMovieModalContent extends Component {
                 <div className={styles.overview}>{overview}</div>
               ) : null}
 
-              <Form>
+              <Form
+                validationErrors={validationErrors}
+                validationWarnings={validationWarnings}
+              >
                 <FormGroup>
                   <FormLabel>{translate('RootFolder')}</FormLabel>
 
@@ -156,6 +168,11 @@ class AddNewMovieModalContent extends Component {
                   />
                 </FormGroup>
 
+                <VersionSetField
+                  value={this.state.versionSet?.id}
+                  onChange={this.onVersionSetChange}
+                />
+
                 <FormGroup>
                   <FormLabel>{translate('Tags')}</FormLabel>
 
@@ -206,6 +223,8 @@ AddNewMovieModalContent.propTypes = {
   overview: PropTypes.string,
   images: PropTypes.arrayOf(PropTypes.object).isRequired,
   isAdding: PropTypes.bool.isRequired,
+  validationErrors: PropTypes.arrayOf(PropTypes.object),
+  validationWarnings: PropTypes.arrayOf(PropTypes.object),
   addError: PropTypes.object,
   rootFolderPath: PropTypes.object,
   monitor: PropTypes.object.isRequired,

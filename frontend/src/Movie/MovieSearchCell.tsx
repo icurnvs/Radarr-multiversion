@@ -6,7 +6,8 @@ import SpinnerIconButton from 'Components/Link/SpinnerIconButton';
 import TableRowCell from 'Components/Table/Cells/TableRowCell';
 import useModalOpenState from 'Helpers/Hooks/useModalOpenState';
 import { icons } from 'Helpers/Props';
-import { MovieEntity } from 'Movie/useMovie';
+import { MovieVersion } from 'Movie/Movie';
+import { isVersionSearching } from 'Movie/Versions/versionStatus';
 import { executeCommand } from 'Store/Actions/commandActions';
 import createExecutingCommandsSelector from 'Store/Selectors/createExecutingCommandsSelector';
 import translate from 'Utilities/String/translate';
@@ -15,15 +16,23 @@ import styles from './MovieSearchCell.css';
 
 interface MovieSearchCellProps {
   movieId: number;
-  movieEntity?: MovieEntity;
+  movieVersion?: MovieVersion;
+  monitored: boolean;
+  children?: React.ReactNode;
 }
 
-function MovieSearchCell({ movieId }: MovieSearchCellProps) {
+function MovieSearchCell({
+  movieId,
+  movieVersion,
+  monitored,
+  children,
+}: MovieSearchCellProps) {
   const executingCommands = useSelector(createExecutingCommandsSelector());
-  const isSearching = executingCommands.some(({ name, body }) => {
-    const { movieIds = [] } = body;
-    return name === MOVIE_SEARCH && movieIds.indexOf(movieId) > -1;
-  });
+  const isSearching = isVersionSearching(
+    executingCommands,
+    movieId,
+    movieVersion?.id
+  );
 
   const dispatch = useDispatch();
 
@@ -38,16 +47,24 @@ function MovieSearchCell({ movieId }: MovieSearchCellProps) {
       executeCommand({
         name: MOVIE_SEARCH,
         movieIds: [movieId],
+        movieVersionId: movieVersion?.id,
+        movieVersionRevision: movieVersion?.revision,
       })
     );
-  }, [movieId, dispatch]);
+  }, [movieId, movieVersion, dispatch]);
 
   return (
     <TableRowCell className={styles.movieSearchCell}>
+      {children}
       <SpinnerIconButton
         name={icons.SEARCH}
         isSpinning={isSearching}
-        title={translate('AutomaticSearch')}
+        isDisabled={!monitored || isSearching}
+        title={
+          monitored
+            ? translate('AutomaticSearch')
+            : translate('MovieIsNotMonitored')
+        }
         onPress={handleSearchPress}
       />
 
@@ -60,6 +77,7 @@ function MovieSearchCell({ movieId }: MovieSearchCellProps) {
       <MovieInteractiveSearchModal
         isOpen={isInteractiveSearchModalOpen}
         movieId={movieId}
+        movieVersion={movieVersion}
         onModalClose={setInteractiveSearchModalClosed}
       />
     </TableRowCell>

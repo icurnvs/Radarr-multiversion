@@ -6,9 +6,10 @@ import MoviesAppState, { MovieIndexAppState } from 'App/State/MoviesAppState';
 import { MOVIE_SEARCH } from 'Commands/commandNames';
 import PageToolbarOverflowMenuItem from 'Components/Page/Toolbar/PageToolbarOverflowMenuItem';
 import { icons } from 'Helpers/Props';
+import { getVersionSearch } from 'Movie/Versions/versionStatus';
 import { executeCommand } from 'Store/Actions/commandActions';
+import createClientSideCollectionSelector from 'Store/Selectors/createClientSideCollectionSelector';
 import createCommandExecutingSelector from 'Store/Selectors/createCommandExecutingSelector';
-import createMovieClientSideCollectionItemsSelector from 'Store/Selectors/createMovieClientSideCollectionItemsSelector';
 import translate from 'Utilities/String/translate';
 import getSelectedIds from 'Utilities/Table/getSelectedIds';
 
@@ -22,7 +23,7 @@ function MovieIndexSearchMenuItem(props: MovieIndexSearchMenuItemProps) {
   const {
     items,
   }: MoviesAppState & MovieIndexAppState & ClientSideCollectionAppState =
-    useSelector(createMovieClientSideCollectionItemsSelector('movieIndex'));
+    useSelector(createClientSideCollectionSelector('movies', 'movieIndex'));
 
   const dispatch = useDispatch();
 
@@ -50,13 +51,11 @@ function MovieIndexSearchMenuItem(props: MovieIndexSearchMenuItemProps) {
       : translate('SearchAll');
 
   const onPress = useCallback(() => {
-    dispatch(
-      executeCommand({
-        name: MOVIE_SEARCH,
-        movieIds: moviesToSearch,
-      })
-    );
-  }, [dispatch, moviesToSearch]);
+    const targets = getVersionSearch(items, moviesToSearch, selectedFilterKey);
+    if (targets.movieIds.length) {
+      dispatch(executeCommand({ name: MOVIE_SEARCH, ...targets }));
+    }
+  }, [dispatch, items, moviesToSearch, selectedFilterKey]);
 
   return (
     <PageToolbarOverflowMenuItem

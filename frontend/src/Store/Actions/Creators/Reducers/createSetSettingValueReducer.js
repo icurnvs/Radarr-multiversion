@@ -9,7 +9,9 @@ function createSetSettingValueReducer(section) {
       const newState = getSectionState(state, section);
       newState.pendingChanges = Object.assign({}, newState.pendingChanges);
 
-      const currentValue = newState.item ? newState.item[name] : null;
+      // A provider edited from a collection has no section.item. An explicit null
+      // still needs to clear the existing value on that provider.
+      const currentValue = newState.item?.[name];
       const pendingState = newState.pendingChanges;
 
       let parsedValue = null;

@@ -94,6 +94,9 @@ function HistoryRow(props: HistoryRowProps) {
     dispatch,
   ]);
 
+  const showMovie = columns.some(
+    (c) => c.name === 'movieMetadata.sortTitle' && c.isVisible
+  );
   if (!movie) {
     return null;
   }
@@ -121,6 +124,11 @@ function HistoryRow(props: HistoryRowProps) {
           return (
             <TableRowCell key={name}>
               <MovieTitleLink titleSlug={movie.titleSlug} title={movie.title} />
+              {movieVersionLabel ? (
+                <div>
+                  <Label>{movieVersionLabel}</Label>
+                </div>
+              ) : null}
             </TableRowCell>
           );
         }
@@ -203,7 +211,9 @@ function HistoryRow(props: HistoryRowProps) {
         if (name === 'sourceTitle') {
           return (
             <TableRowCell key={name}>
-              {movieVersionLabel ? <Label>{movieVersionLabel}</Label> : null}{' '}
+              {!showMovie && movieVersionLabel ? (
+                <Label>{movieVersionLabel}</Label>
+              ) : null}{' '}
               {sourceTitle}
             </TableRowCell>
           );
@@ -223,6 +233,7 @@ function HistoryRow(props: HistoryRowProps) {
       <HistoryDetailsModal
         isOpen={isDetailsModalOpen}
         eventType={eventType}
+        movieVersionLabel={movieVersionLabel}
         sourceTitle={sourceTitle}
         data={data}
         downloadId={downloadId}

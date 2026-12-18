@@ -13,17 +13,19 @@ import ModalFooter from 'Components/Modal/ModalFooter';
 import ModalHeader from 'Components/Modal/ModalHeader';
 import { kinds, sizes } from 'Helpers/Props';
 import Movie, { MovieVersion } from 'Movie/Movie';
+import { MovieVersionSet } from 'Movie/VersionSets/useVersionSets';
 import translate from 'Utilities/String/translate';
 import styles from './MovieVersions.css';
 
-interface Props {
-  movie: Movie;
-  version: MovieVersion | null;
+type Props = {
   busy: boolean;
   error: string;
   onClose(): void;
-  onSave(rows: MovieVersion[]): void;
-}
+  onSave(rows: MovieVersion[], name: string): void;
+} & (
+  | { movie: Movie; version: MovieVersion | null; versionSet?: never }
+  | { movie?: never; version?: never; versionSet: MovieVersionSet }
+);
 
 function normalized(value?: string | null) {
   return value?.trim().toLowerCase() || null;
@@ -57,6 +59,7 @@ export function describeVersion(version: MovieVersion) {
 function VersionEditor({
   movie,
   version,
+  versionSet,
   busy,
   error,
   onClose,
@@ -67,18 +70,25 @@ function VersionEditor({
   );
   const newVersion: MovieVersion = {
     id: 0,
-    movieId: movie.id,
-    qualityProfileId: movie.qualityProfileId,
+    movieId: movie?.id ?? 0,
+    qualityProfileId: movie?.qualityProfileId ?? profiles[0]?.id ?? 0,
     label: '',
     revision: 0,
     monitored: true,
-    isDefault: false,
+    isDefault: !!versionSet,
   };
-  const [rows, setRows] = useState<MovieVersion[]>([version ?? newVersion]);
+  const [name, setName] = useState(versionSet?.name ?? '');
+  const [rows, setRows] = useState<MovieVersion[]>(
+    versionSet?.versions.length ? versionSet.versions : [version ?? newVersion]
+  );
+  const changeName = useCallback(
+    ({ value }: { value: string }) => setName(value),
+    []
+  );
   const issues = rows.map((row, index) => {
     const own = criteria(row);
     const others = [
-      ...(movie.versions ?? []).filter((v) => v.id !== row.id),
+      ...(movie?.versions ?? []).filter((v) => v.id !== row.id),
       ...rows.filter((_, i) => i !== index),
     ];
     const duplicate = others.some(
@@ -120,24 +130,59 @@ function VersionEditor({
   );
   const remove = useCallback((e: React.SyntheticEvent) => {
     const index = Number(e.currentTarget.getAttribute('data-index'));
-    setRows((current) => current.filter((_, i) => i !== index));
+    setRows((current) => {
+      const remaining = current.filter((_, i) => i !== index);
+      if (current[index].isDefault && remaining.length) {
+        remaining[0] = { ...remaining[0], isDefault: true };
+      }
+      return remaining;
+    });
+  }, []);
+  const makeDefault = useCallback((e: ChangeEvent<HTMLInputElement>) => {
+    const index = Number(e.target.value);
+    setRows((current) =>
+      current.map((row, i) => ({ ...row, isDefault: i === index }))
+    );
   }, []);
   const addRow = useCallback(() => {
     setRows((current) => [
       ...current,
-      { ...current[current.length - 1], label: '' },
+      { ...current[current.length - 1], isDefault: false, label: '' },
     ]);
   }, []);
-  const save = useCallback(() => onSave(rows), [onSave, rows]);
+  const save = useCallback(
+    () => onSave(rows, name.trim()),
+    [onSave, rows, name]
+  );
 
   return (
     <Modal isOpen={true} size={sizes.LARGE} onModalClose={onClose}>
       <ModalContent onModalClose={onClose}>
         <ModalHeader>
-          {translate(version ? 'VersionEdit' : 'VersionAdd')} — {movie.title}
+          {versionSet ? (
+            translate(versionSet.id ? 'VersionSetEdit' : 'VersionSetAdd')
+          ) : (
+            <>
+              {translate(version ? 'VersionEdit' : 'VersionAdd')} —{' '}
+              {movie.title}
+            </>
+          )}
         </ModalHeader>
         <ModalBody>
           {error ? <Alert kind={kinds.DANGER}>{error}</Alert> : null}
+          {versionSet ? (
+            <div className={styles.fields}>
+              <label>
+                {translate('Name')}
+                <TextInput
+                  name="name"
+                  value={name}
+                  autoFocus={true}
+                  onChange={changeName}
+                />
+              </label>
+            </div>
+          ) : null}
           {version?.movieFileId ? (
             <p>
               {translate('VersionEditHelp', {
@@ -153,7 +198,7 @@ function VersionEditor({
                   <TextInput
                     name={`${index}.label`}
                     value={row.label}
-                    autoFocus={index === 0}
+                    autoFocus={!versionSet && index === 0}
                     placeholder={translate('VersionLabelHint')}
                     onChange={update}
                   />
@@ -227,6 +272,18 @@ function VersionEditor({
                   />{' '}
                   {translate('Monitored')}
                 </label>
+                {versionSet ? (
+                  <label>
+                    <input
+                      type="radio"
+                      name="defaultVersion"
+                      value={index}
+                      checked={row.isDefault}
+                      onChange={makeDefault}
+                    />{' '}
+                    {translate('VersionMakeDefault')}
+                  </label>
+                ) : null}
                 {version ? (
                   <label>
                     <input
@@ -263,11 +320,11 @@ function VersionEditor({
               ) : null}
             </div>
           ))}
-          {version === null ? (
+          {version ? null : (
             <Button onPress={addRow}>
               {translate('VersionAddCombination')}
             </Button>
-          ) : null}
+          )}
           <h4>{translate('VersionPreview')}</h4>
           {rows.map((row, index) => (
             <div key={index}>
@@ -286,7 +343,8 @@ function VersionEditor({
             isDisabled={
               busy ||
               issues.some((i) => i.duplicate) ||
-              rows.some((r) => !r.label.trim())
+              (versionSet != null && !name.trim()) ||
+              rows.some((r) => !r.label.trim() || !r.qualityProfileId)
             }
             onPress={save}
           >

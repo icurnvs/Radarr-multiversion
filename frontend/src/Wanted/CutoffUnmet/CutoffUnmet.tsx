@@ -22,6 +22,10 @@ import usePrevious from 'Helpers/Hooks/usePrevious';
 import useSelectState from 'Helpers/Hooks/useSelectState';
 import { align, icons, kinds } from 'Helpers/Props';
 import Movie from 'Movie/Movie';
+import {
+  getVersionSearch,
+  getWantedVersions,
+} from 'Movie/Versions/versionStatus';
 import { executeCommand } from 'Store/Actions/commandActions';
 import {
   clearMovieFiles,
@@ -47,13 +51,10 @@ import { TableOptionsChangePayload } from 'typings/Table';
 import getFilterValue from 'Utilities/Filter/getFilterValue';
 import hasDifferentItems from 'Utilities/Object/hasDifferentItems';
 import selectUniqueIds from 'Utilities/Object/selectUniqueIds';
-import {
-  registerPagePopulator,
-  unregisterPagePopulator,
-} from 'Utilities/pagePopulator';
 import translate from 'Utilities/String/translate';
 import getSelectedIds from 'Utilities/Table/getSelectedIds';
-import CutoffUnmetRow from './CutoffUnmetRow';
+import useWantedRefresh from 'Wanted/useWantedRefresh';
+import WantedMovieRow from 'Wanted/WantedMovieRow';
 
 function getMonitoredValue(
   filters: Filter[],
@@ -143,16 +144,20 @@ function CutoffUnmet() {
   );
 
   const handleSearchSelectedPress = useCallback(() => {
+    const search = getVersionSearch(items, selectedIds, 'cutoffunmet');
+    if (!search.movieIds.length) {
+      return;
+    }
     dispatch(
       executeCommand({
         name: commandNames.MOVIE_SEARCH,
-        movieIds: selectedIds,
+        ...search,
         commandFinished: () => {
           dispatch(fetchCutoffUnmet());
         },
       })
     );
-  }, [selectedIds, dispatch]);
+  }, [items, selectedIds, dispatch]);
 
   const handleSearchAllPress = useCallback(() => {
     setIsConfirmSearchAllModalOpen(true);
@@ -223,36 +228,31 @@ function CutoffUnmet() {
     };
   }, [requestCurrentPage, dispatch]);
 
-  useEffect(() => {
-    const repopulate = () => {
-      dispatch(fetchCutoffUnmet());
-    };
-
-    registerPagePopulator(repopulate, [
-      'movieUpdated',
-      'movieFileUpdated',
-      'movieFileDeleted',
-    ]);
-
-    return () => {
-      unregisterPagePopulator(repopulate);
-    };
-  }, [dispatch]);
+  useWantedRefresh('cutoffUnmet');
 
   useEffect(() => {
     if (!previousItems || hasDifferentItems(items, previousItems)) {
       const movieIds = selectUniqueIds<Movie, number>(items, 'id');
-      const movieFileIds = selectUniqueIds<Movie, number>(items, 'movieFileId');
 
       if (movieIds.length) {
         dispatch(fetchQueueDetails({ movieIds }));
       }
-
-      if (movieFileIds.length) {
-        dispatch(fetchMovieFiles({ movieFileIds }));
-      }
     }
   }, [items, previousItems, dispatch]);
+
+  // A version can be upgraded or reassigned without changing the movie IDs on this page.
+  useEffect(() => {
+    const movieFileIds = items
+      .flatMap((movie) =>
+        movie.requiresVersionSelection
+          ? getWantedVersions(movie, 'cutoffunmet').map((v) => v.movieFileId)
+          : [movie.movieFileId]
+      )
+      .filter((id): id is number => !!id);
+    if (movieFileIds.length) {
+      dispatch(fetchMovieFiles({ movieFileIds }));
+    }
+  }, [items, dispatch]);
 
   return (
     <PageContent title={translate('CutoffUnmet')}>
@@ -265,7 +265,9 @@ function CutoffUnmet() {
                 : translate('SearchAll')
             }
             iconName={icons.SEARCH}
-            isDisabled={isSearchingForMovies}
+            isDisabled={
+              isSearchingForMovies || !isShowingMonitored || !totalRecords
+            }
             isSpinning={isSearchingForMovies}
             onPress={
               itemsSelected ? handleSearchSelectedPress : handleSearchAllPress
@@ -337,11 +339,12 @@ function CutoffUnmet() {
               <TableBody>
                 {items.map((item) => {
                   return (
-                    <CutoffUnmetRow
+                    <WantedMovieRow
                       key={item.id}
+                      movie={item}
+                      view="cutoffunmet"
                       isSelected={selectedState[item.id]}
                       columns={columns}
-                      {...item}
                       onSelectedChange={handleSelectedChange}
                     />
                   );

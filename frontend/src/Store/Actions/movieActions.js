@@ -59,8 +59,8 @@ export const filters = [
         type: filterTypes.EQUAL
       },
       {
-        key: 'hasFile',
-        value: false,
+        key: 'versionMissing',
+        value: true,
         type: filterTypes.EQUAL
       }
     ]
@@ -75,8 +75,8 @@ export const filters = [
         type: filterTypes.EQUAL
       },
       {
-        key: 'hasFile',
-        value: false,
+        key: 'versionMissing',
+        value: true,
         type: filterTypes.EQUAL
       },
       {
@@ -92,11 +92,6 @@ export const filters = [
     filters: [
       {
         key: 'monitored',
-        value: true,
-        type: filterTypes.EQUAL
-      },
-      {
-        key: 'hasFile',
         value: true,
         type: filterTypes.EQUAL
       },
@@ -224,10 +219,12 @@ export const filterPredicates = {
     return predicate(rating, filterValue);
   },
 
-  qualityCutoffNotMet: function(item) {
-    const { movieFile = {} } = item;
+  versionMissing: function(item) {
+    return item.versions?.length ? item.versions.some((v) => v.wantedMissing) : !item.hasFile;
+  },
 
-    return movieFile.qualityCutoffNotMet;
+  qualityCutoffNotMet: function(item) {
+    return item.versions?.length ? item.versions.some((v) => v.wantedCutoff) : !!item.movieFile?.qualityCutoffNotMet;
   }
 };
 
@@ -268,7 +265,13 @@ export const sortPredicates = {
       result += 2;
     }
 
-    if (hasMovieFile) {
+    if (item.requiresVersionSelection) {
+      if (filterPredicates.versionMissing(item)) {
+        return padNumber(result.toString(), 2);
+      }
+
+      result += filterPredicates.qualityCutoffNotMet(item) ? 4 : 8;
+    } else if (hasMovieFile) {
       // TODO: Consider Quality Weight for Sorting within status of hasMovie
       if (item.movieFile.qualityCutoffNotMet) {
         result += 4;

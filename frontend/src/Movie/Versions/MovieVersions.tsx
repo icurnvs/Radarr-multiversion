@@ -15,10 +15,11 @@ import QualityProfileName from 'Settings/Profiles/Quality/QualityProfileName';
 import { executeCommand } from 'Store/Actions/commandActions';
 import { fetchMovies } from 'Store/Actions/movieActions';
 import { fetchMovieFiles } from 'Store/Actions/movieFileActions';
-import createCommandsSelector from 'Store/Selectors/createCommandsSelector';
-import { findCommand, isCommandExecuting } from 'Utilities/Command';
+import createExecutingCommandsSelector from 'Store/Selectors/createExecutingCommandsSelector';
 import translate from 'Utilities/String/translate';
+import getVersionSummary from './getVersionSummary';
 import VersionEditor, { describeVersion } from './VersionEditor';
+import { isVersionSearching } from './versionStatus';
 import styles from './MovieVersions.css';
 
 interface Action {
@@ -51,7 +52,7 @@ interface MovieVersionsProps {
 }
 
 function MovieVersions({ movie, onInteractiveSearch }: MovieVersionsProps) {
-  const commands = useSelector(createCommandsSelector());
+  const commands = useSelector(createExecutingCommandsSelector());
   const dispatch = useDispatch();
   const files = useSelector((state: AppState) => state.movieFiles.items);
   const [editing, setEditing] = useState<MovieVersion | null | undefined>();
@@ -59,9 +60,6 @@ function MovieVersions({ movie, onInteractiveSearch }: MovieVersionsProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const versions = movie.versions ?? [];
-  const available = versions.filter(
-    (v) => v.movieFileId && !v.needsReview
-  ).length;
   const unassigned = files.filter(
     (file) =>
       file.movieId === movie.id &&
@@ -222,12 +220,7 @@ function MovieVersions({ movie, onInteractiveSearch }: MovieVersionsProps) {
     <FieldSet legend={translate('Versions')}>
       <div className={styles.toolbar}>
         <div>
-          <strong>
-            {translate('VersionProgress', {
-              available,
-              total: versions.length,
-            })}
-          </strong>
+          <strong>{getVersionSummary(movie)}</strong>
           {movie.requiresVersionSelection ? (
             <div>{translate('VersionSearchHelp')}</div>
           ) : null}
@@ -240,13 +233,7 @@ function MovieVersions({ movie, onInteractiveSearch }: MovieVersionsProps) {
         <Alert kind={kinds.DANGER}>{error}</Alert>
       ) : null}
       {versions.map((v) => {
-        const searching = isCommandExecuting(
-          findCommand(commands, {
-            name: commandNames.MOVIE_SEARCH,
-            movieIds: [movie.id],
-            movieVersionId: v.id,
-          })
-        );
+        const searching = isVersionSearching(commands, movie.id, v.id);
         const fileKind = v.movieFileId ? kinds.SUCCESS : kinds.DEFAULT;
         const fileState = v.movieFileId ? 'Downloaded' : 'Missing';
         return (
@@ -263,11 +250,13 @@ function MovieVersions({ movie, onInteractiveSearch }: MovieVersionsProps) {
               <Label kind={v.needsReview ? kinds.WARNING : fileKind}>
                 {translate(v.needsReview ? 'VersionReview' : fileState)}
               </Label>{' '}
-              <span>
-                {translate(
-                  v.monitored && movie.monitored ? 'Monitored' : 'Paused'
-                )}
-              </span>
+              {v.wantedCutoff ? (
+                <Label kind={kinds.WARNING}>
+                  {translate('VersionUnderCutoff')}
+                </Label>
+              ) : null}{' '}
+              <span>{translate(v.monitored ? 'Monitored' : 'Paused')}</span>
+              {v.upgradeReason ? <div>{v.upgradeReason}</div> : null}
               {v.movieFileId ? (
                 <div>{v.relativePath}</div>
               ) : (

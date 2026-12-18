@@ -6,6 +6,7 @@ import FormInputGroup from 'Components/Form/FormInputGroup';
 import SpinnerButton from 'Components/Link/SpinnerButton';
 import PageContentFooter from 'Components/Page/PageContentFooter';
 import { inputTypes, kinds } from 'Helpers/Props';
+import BulkVersionSetButton from 'Movie/VersionSets/BulkVersionSetButton';
 import monitorOptions from 'Utilities/Movie/monitorOptions';
 import translate from 'Utilities/String/translate';
 import DiscoverMovieFooterLabel from './DiscoverMovieFooterLabel';
@@ -94,6 +95,10 @@ class DiscoverMovieFooter extends Component {
     this.setState({ isExcludeMovieModalOpen: false });
   };
 
+  onVersionSetChange = (versionSet) => {
+    this.setState({ versionSet });
+  };
+
   onAddMoviesPress = () => {
     const {
       monitor,
@@ -104,6 +109,8 @@ class DiscoverMovieFooter extends Component {
     } = this.state;
 
     const addOptions = {
+      movieVersionSetId: this.state.versionSet?.id,
+      movieVersionSetRevision: this.state.versionSet?.revision,
       monitor,
       qualityProfileId,
       minimumAvailability,
@@ -221,6 +228,13 @@ class DiscoverMovieFooter extends Component {
             />
 
             <div className={styles.buttons}>
+              <BulkVersionSetButton
+                count={selectedCount}
+                busy={isAdding}
+                value={this.state.versionSet}
+                onChange={this.onVersionSetChange}
+              />
+
               <div>
                 <SpinnerButton
                   className={styles.addSelectedButton}

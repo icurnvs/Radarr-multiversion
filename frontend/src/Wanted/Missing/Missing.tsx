@@ -23,6 +23,7 @@ import useSelectState from 'Helpers/Hooks/useSelectState';
 import { align, icons, kinds } from 'Helpers/Props';
 import InteractiveImportModal from 'InteractiveImport/InteractiveImportModal';
 import Movie from 'Movie/Movie';
+import { getVersionSearch } from 'Movie/Versions/versionStatus';
 import { executeCommand } from 'Store/Actions/commandActions';
 import {
   clearQueueDetails,
@@ -44,13 +45,10 @@ import { TableOptionsChangePayload } from 'typings/Table';
 import getFilterValue from 'Utilities/Filter/getFilterValue';
 import hasDifferentItems from 'Utilities/Object/hasDifferentItems';
 import selectUniqueIds from 'Utilities/Object/selectUniqueIds';
-import {
-  registerPagePopulator,
-  unregisterPagePopulator,
-} from 'Utilities/pagePopulator';
 import translate from 'Utilities/String/translate';
 import getSelectedIds from 'Utilities/Table/getSelectedIds';
-import MissingRow from './MissingRow';
+import useWantedRefresh from 'Wanted/useWantedRefresh';
+import WantedMovieRow from 'Wanted/WantedMovieRow';
 
 function getMonitoredValue(
   filters: Filter[],
@@ -143,16 +141,20 @@ function Missing() {
   );
 
   const handleSearchSelectedPress = useCallback(() => {
+    const search = getVersionSearch(items, selectedIds, 'missing');
+    if (!search.movieIds.length) {
+      return;
+    }
     dispatch(
       executeCommand({
         name: commandNames.MOVIE_SEARCH,
-        movieIds: selectedIds,
+        ...search,
         commandFinished: () => {
           dispatch(fetchMissing());
         },
       })
     );
-  }, [selectedIds, dispatch]);
+  }, [items, selectedIds, dispatch]);
 
   const handleSearchAllPress = useCallback(() => {
     setIsConfirmSearchAllModalOpen(true);
@@ -230,21 +232,7 @@ function Missing() {
     };
   }, [requestCurrentPage, dispatch]);
 
-  useEffect(() => {
-    const repopulate = () => {
-      dispatch(fetchMissing());
-    };
-
-    registerPagePopulator(repopulate, [
-      'movieUpdated',
-      'movieFileUpdated',
-      'movieFileDeleted',
-    ]);
-
-    return () => {
-      unregisterPagePopulator(repopulate);
-    };
-  }, [dispatch]);
+  useWantedRefresh('missing');
 
   useEffect(() => {
     if (!previousItems || hasDifferentItems(items, previousItems)) {
@@ -267,7 +255,9 @@ function Missing() {
                 : translate('SearchAll')
             }
             iconName={icons.SEARCH}
-            isDisabled={isSearchingForMovies}
+            isDisabled={
+              isSearchingForMovies || !isShowingMonitored || !totalRecords
+            }
             isSpinning={isSearchingForMovies}
             onPress={
               itemsSelected ? handleSearchSelectedPress : handleSearchAllPress
@@ -347,11 +337,12 @@ function Missing() {
               <TableBody>
                 {items.map((item) => {
                   return (
-                    <MissingRow
+                    <WantedMovieRow
                       key={item.id}
+                      movie={item}
+                      view="missing"
                       isSelected={selectedState[item.id]}
                       columns={columns}
-                      {...item}
                       onSelectedChange={handleSelectedChange}
                     />
                   );

@@ -6,6 +6,7 @@ interface ImportList extends Provider {
   enabled: boolean;
   enableAuto: boolean;
   qualityProfileId: number;
+  movieVersionSetId?: number | null;
   minimumAvailability: string;
   rootFolderPath: string;
   monitor: MovieMonitor;

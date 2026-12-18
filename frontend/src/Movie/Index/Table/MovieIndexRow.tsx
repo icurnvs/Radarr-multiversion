@@ -1,7 +1,7 @@
 import React, { useCallback, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useSelect } from 'App/SelectContext';
-import { MOVIE_SEARCH, REFRESH_MOVIE } from 'Commands/commandNames';
+import { REFRESH_MOVIE } from 'Commands/commandNames';
 import Icon from 'Components/Icon';
 import ImdbRating from 'Components/ImdbRating';
 import IconButton from 'Components/Link/IconButton';
@@ -20,6 +20,7 @@ import DeleteMovieModal from 'Movie/Delete/DeleteMovieModal';
 import MovieDetailsLinks from 'Movie/Details/MovieDetailsLinks';
 import EditMovieModal from 'Movie/Edit/EditMovieModal';
 import createMovieIndexItemSelector from 'Movie/Index/createMovieIndexItemSelector';
+import useMovieIndexSearch from 'Movie/Index/useMovieIndexSearch';
 import { Statistics } from 'Movie/Movie';
 import MoviePopularityIndex from 'Movie/MoviePopularityIndex';
 import MovieTitleLink from 'Movie/MovieTitleLink';
@@ -79,9 +80,6 @@ function MovieIndexRow(props: MovieIndexRowProps) {
     tags = [],
     tmdbId,
     imdbId,
-    isAvailable,
-    hasFile,
-    movieFile,
     youTubeTrailerId,
     isSaving = false,
   } = movie;
@@ -106,14 +104,7 @@ function MovieIndexRow(props: MovieIndexRowProps) {
     );
   }, [movieId, dispatch]);
 
-  const onSearchPress = useCallback(() => {
-    dispatch(
-      executeCommand({
-        name: MOVIE_SEARCH,
-        movieIds: [movieId],
-      })
-    );
-  }, [movieId, dispatch]);
+  const onSearchPress = useMovieIndexSearch(movie);
 
   const onEditMoviePress = useCallback(() => {
     setIsEditMovieModalOpen(true);
@@ -362,12 +353,7 @@ function MovieIndexRow(props: MovieIndexRowProps) {
           return (
             <VirtualTableRowCell key={name} className={styles[name]}>
               <MovieIndexProgressBar
-                movieId={movieId}
-                movieFile={movieFile}
-                monitored={monitored}
-                hasFile={hasFile}
-                isAvailable={isAvailable}
-                status={status}
+                movie={movie}
                 width={125}
                 detailedProgressBar={true}
                 bottomRadius={false}

@@ -75,8 +75,8 @@ class ImportMovie extends Component {
     this.props.onInputChange(this.getSelectedIds(), name, value);
   };
 
-  onImportPress = () => {
-    this.props.onImportPress(this.getSelectedIds());
+  onImportPress = (versionSet) => {
+    this.props.onImportPress(this.getSelectedIds(), versionSet);
   };
 
   //

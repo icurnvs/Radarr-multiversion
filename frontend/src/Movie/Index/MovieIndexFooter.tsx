@@ -6,6 +6,7 @@ import { ColorImpairedConsumer } from 'App/ColorImpairedContext';
 import MoviesAppState from 'App/State/MoviesAppState';
 import DescriptionList from 'Components/DescriptionList/DescriptionList';
 import DescriptionListItem from 'Components/DescriptionList/DescriptionListItem';
+import { getVersionProgress } from 'Movie/Versions/versionStatus';
 import createClientSideCollectionSelector from 'Store/Selectors/createClientSideCollectionSelector';
 import createDeepEqualSelector from 'Store/Selectors/createDeepEqualSelector';
 import formatBytes from 'Utilities/Number/formatBytes';
@@ -17,11 +18,12 @@ function createUnoptimizedSelector() {
     createClientSideCollectionSelector('movies', 'movieIndex'),
     (movies: MoviesAppState) => {
       return movies.items.map((m) => {
-        const { monitored, status, hasFile, statistics } = m;
+        const { monitored, requiresVersionSelection, hasFile, statistics } = m;
 
         return {
           monitored,
-          status,
+          requiresVersionSelection,
+          progress: getVersionProgress(m),
           hasFile,
           statistics,
         };
@@ -43,6 +45,11 @@ export default function MovieIndexFooter() {
   let movieFiles = 0;
   let monitored = 0;
   let totalFileSize = 0;
+  let monitoredVersions = 0;
+  let availableVersions = 0;
+  let missingVersions = 0;
+  let cutoffVersions = 0;
+  let unassigned = 0;
 
   movies.forEach((m) => {
     const { statistics } = m;
@@ -51,8 +58,13 @@ export default function MovieIndexFooter() {
 
     if (m.monitored) {
       monitored++;
+      monitoredVersions += m.progress.total;
+      availableVersions += m.progress.available;
+      missingVersions += m.progress.missing;
+      cutoffVersions += m.progress.cutoff;
     }
 
+    unassigned += m.progress.unassigned;
     totalFileSize += sizeOnDisk;
   });
 
@@ -125,7 +137,38 @@ export default function MovieIndexFooter() {
                 />
               </DescriptionList>
 
+              {movies.some((m) => m.requiresVersionSelection) ? (
+                <>
+                  <DescriptionList>
+                    <DescriptionListItem
+                      title={translate('VersionMonitored')}
+                      data={monitoredVersions}
+                    />
+                    <DescriptionListItem
+                      title={translate('VersionAvailable')}
+                      data={availableVersions}
+                    />
+                  </DescriptionList>
+                  <DescriptionList>
+                    <DescriptionListItem
+                      title={translate('Missing')}
+                      data={missingVersions}
+                    />
+                    <DescriptionListItem
+                      title={translate('VersionUnderCutoff')}
+                      data={cutoffVersions}
+                    />
+                  </DescriptionList>
+                </>
+              ) : null}
+
               <DescriptionList>
+                {unassigned ? (
+                  <DescriptionListItem
+                    title={translate('VersionUnassignedFiles')}
+                    data={unassigned}
+                  />
+                ) : null}
                 <DescriptionListItem
                   title={translate('TotalFileSize')}
                   data={formatBytes(totalFileSize)}

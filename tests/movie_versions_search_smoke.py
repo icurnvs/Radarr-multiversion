@@ -93,6 +93,10 @@ def indexer():
                 self.send_error(404)
 
         def do_POST(self):
+            if self.path == "/notification":
+                self.server.notifications.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+                self.send(b"{}", "application/json")
+                return
             if parse_qs(urlsplit(self.path).query).get("mode") != ["addfile"]:
                 self.send_error(404)
                 return
@@ -115,6 +119,7 @@ def indexer():
         server.releases = dict(RELEASES)
         server.feed = None
         server.published = {}
+        server.notifications = []
         server.grabs = []
         server.searches = []
         server.queue = []

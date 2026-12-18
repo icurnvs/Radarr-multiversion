@@ -21,11 +21,27 @@ This branch adds independent searches, upgrades and file management for movie ve
 
 IMAX can be a presentation and Remastered can be a master requirement alongside any cut. You can leave the cut open and keep just two resolutions. Choose a profile that allows the resolution and can reach its cutoff. Two versions may use the same profile.
 
+## Wanted and library progress
+
+Open **Wanted → Missing** to see monitored versions without a file. **Wanted → Cutoff Unmet** shows the assigned versions that can still improve under their quality profile, with the quality or custom format score that falls short. A movie can appear on both pages. With the four versions above, a missing Theatrical UHD and a Director UHD WEB-DL below a Blu-ray cutoff appear separately. The library shows three of four available.
+
+Use the search buttons on one version to target it. Selecting a movie in Wanted includes just the versions listed for that movie in the current view. **Search All** uses the same eligibility rules across the monitored library. Queue and history entries show the version label when Radarr knows the target.
+
+Pausing a version removes it from progress and automatic searches while keeping its files. Pausing a movie suspends all its automatic searches and preserves each version’s switch. The unmonitored Wanted filter lets you inspect paused movies. Files awaiting review need a manual decision. Unassigned files still count toward the file total and disk usage.
+
+## Reuse a version set
+
+1. Go to **Settings → Profiles → Movie version sets → Add version set**. Name the set, add the combinations you want, choose one default and save. A profile referenced by a set must stay available until you change or delete the set.
+2. Choose the set when adding a movie, importing a library, adding from Discover, or configuring an import list or collection. Review the criteria and profiles. Leaving the selection empty creates one default version with the selected quality profile.
+3. To add versions to existing movies, select them in the library and choose **Apply version set**. Preview the proposed additions and skips before applying. An existing label or matching criteria causes a skip. Existing defaults, profiles, paused settings and file assignments stay in place. Each movie is updated separately. After an interruption, preview again to see what remains.
+
+Lists and collections use the latest saved set when adding new movies. Editing a set or syncing the same list again leaves already added movies alone. Clear the set on any lists and collections that reference it before deleting it.
+
 ## How Radarr chooses a version
 
 - Radarr reads labels from the release, indexer, folder and filenames, then checks available media information. It recognizes forms such as `Director’s Cut`, `Directors.Cut` and `4K`. No cut label means unknown. To accept unlabelled copies, leave **Cut** blank. An explicitly theatrical target requires a theatrical label. An original master also needs positive evidence.
 - A rule that adds constraints to another matching rule wins. For example, IMAX + Remastered + 2160p wins over IMAX alone. IMAX and Remastered alone both match the same release without either taking priority, so Radarr leaves it for review. Ownership is decided before monitoring, queue and cutoff checks. A paused or satisfied target cannot fall through to a less specific rule.
-- RSS, pushed releases and searches compare each candidate with its target’s file, profile, quality cutoff and custom formats. Search commands for missing or below-cutoff movies consider each monitored version. The existing Wanted pages and third-party movie summaries still use the movie-level view.
+- RSS, pushed releases and searches compare each candidate with its target’s file, profile, quality cutoff and custom formats.
 - A delayed release or failed-download retry keeps its original target and revision. When the client reports a stable download ID, Radarr can recover the assignment after a restart. A client without a stable ID may need Manual Import. A changed target, a contradictory resolution, or several possible movie files will also require review. Replaying a completed download does not replace another copy.
 - Review results on a test library first. Labels can be wrong. This is metadata matching and does not identify cuts by comparing the video itself.
 
@@ -46,13 +62,28 @@ To search one version, call `GET /api/v3/release?movieId=1&movieVersionId=2&movi
 
 Each manual command file carries `movieVersionId`, `movieVersionRevision` and `expectedMovieFileId`. Use zero for an empty target. On a stale edit or import, reload the assignments and review the new target. The legacy movie file pointer is a display fallback and does not authorize a replacement.
 
+### Wanted and version sets
+
+`GET /api/v3/wanted/missing` and `GET /api/v3/wanted/cutoff` still paginate and count movies. Each record includes `wantedVersionIds`. The `versions` entries expose `wantedMissing`, `wantedCutoff` and an optional `upgradeReason`. To search only the matching versions on selected rows, send `{"name":"MoviesSearch","movieIds":[1],"movieVersionIds":[2,3]}` to `/api/v3/command`. Use the singular ID and revision for a single revision-checked search.
+
+Use `/api/v3/movieversionset` to list and create sets. Send `{"revision":1,"movieIds":[1,2]}` to `POST /api/v3/movieversionset/{id}/preview` and then to `/apply` on the same set. Each movie returns `added` and `skipped` lists. To opt in on creation, include `movieVersionSetId` and `movieVersionSetRevision` in `addOptions`. Import lists and collections store the nullable `movieVersionSetId` directly.
+
+### Notifications
+
+Webhooks retain the existing movie and file fields. Movie payloads include `versions`, and file payloads include `movieVersionId` when assigned. Grab, import, manual interaction and file deletion events can also carry a top-level `movieVersion` with the target ID, revision, label, cut, presentation, remaster flag, resolution and profile ID. An older download may have only the original identity and label.
+
+Custom script notifications expose the same fields with the prefix `Radarr_MovieVersion_` and suffixes `Id`, `Revision`, `Label`, `Cut`, `Presentation`, `Remastered`, `Resolution` and `QualityProfileId`. Movie add, delete and rename events include comma-separated `Radarr_MovieVersion_Ids`. Rename also includes pipe-separated `Radarr_MovieVersion_Labels` in file order.
+
 ## Test automatic search and upgrades
 
 With the dependencies below installed, run the following from the fork checkout.
 
 ```sh
 python3 tests/movie_versions_search_smoke.py _output/net10.0/Radarr
+python3 tests/movie_versions_wanted_smoke.py _output/net10.0/Radarr
 ```
+
+The Wanted test compares the movie list and detail responses with both Wanted pages. It checks pausing, resuming, a targeted search, the resulting local webhook, unassigned files and movie-level pagination using generated test media.
 
 The test uses a temporary SQLite library, generated clips and local mock Newznab and SABnzbd endpoints. It checks scoped and movie-wide searches, stable version assignments after restart, a contradictory file held for review, replay protection and a WEB-DL to Blu-ray upgrade with a sibling cut on disk. The RSS scenario keeps an HD job active while one UHD job waits and the other fails and retries. It completes the three jobs in reverse order and checks the contents of every file after each import. Use `--completion-only` or `--rss-only` to run those scenarios separately.
 

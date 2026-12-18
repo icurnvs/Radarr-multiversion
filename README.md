@@ -10,7 +10,7 @@
 
 Radarr is a movie collection manager for Usenet and BitTorrent users. It can monitor multiple RSS feeds for new movies and will interface with clients and indexers to grab, sort, and rename them. It can also be configured to automatically upgrade the quality of existing files in the library when a better quality format becomes available.
 
-**Experimental movie versions fork.** Keep several cuts and resolutions in one movie folder. Search, monitor and upgrade each version independently. Use Manual Import for ambiguous releases. Read the [test guide and recovery notes](MOVIE-VERSIONS.md) before using this branch with a disposable library. The download links and badges below refer to upstream Radarr.
+**Experimental movie versions fork.** Keep several cuts and resolutions in one movie folder. Search, monitor and upgrade each version independently. Wanted identifies the missing or below-cutoff copies. In Settings → Profiles, save a version set to reuse on future movies or preview it against your library. Use Manual Import for ambiguous releases. Read the [test guide and recovery notes](MOVIE-VERSIONS.md) before using this branch with a disposable library. The download links and badges below refer to upstream Radarr.
 
 ## Major Features Include
 

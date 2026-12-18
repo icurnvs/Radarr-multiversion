@@ -9,6 +9,8 @@ using NzbDrone.Core.CustomFormats;
 using NzbDrone.Core.DecisionEngine.Specifications;
 using NzbDrone.Core.Download.Aggregation;
 using NzbDrone.Core.IndexerSearch.Definitions;
+using NzbDrone.Core.MediaFiles;
+using NzbDrone.Core.Movies;
 using NzbDrone.Core.Parser;
 using NzbDrone.Core.Parser.Model;
 
@@ -26,18 +28,21 @@ namespace NzbDrone.Core.DecisionEngine
         private readonly IParsingService _parsingService;
         private readonly ICustomFormatCalculationService _formatCalculator;
         private readonly IRemoteMovieAggregationService _aggregationService;
+        private readonly IMediaFileService _files;
         private readonly Logger _logger;
 
         public DownloadDecisionMaker(IEnumerable<IDownloadDecisionEngineSpecification> specifications,
                                      IParsingService parsingService,
                                      ICustomFormatCalculationService formatCalculator,
                                      IRemoteMovieAggregationService aggregationService,
+                                     IMediaFileService files,
                                      Logger logger)
         {
             _specifications = specifications;
             _parsingService = parsingService;
             _formatCalculator = formatCalculator;
             _aggregationService = aggregationService;
+            _files = files;
             _logger = logger;
         }
 
@@ -62,6 +67,7 @@ namespace NzbDrone.Core.DecisionEngine
                 _logger.ProgressInfo("No results found");
             }
 
+            var filesByMovie = new Dictionary<int, List<MovieFile>>();
             var reportNumber = 1;
 
             foreach (var report in reports)
@@ -88,14 +94,7 @@ namespace NzbDrone.Core.DecisionEngine
                         else
                         {
                             _aggregationService.Augment(remoteMovie);
-
-                            remoteMovie.CustomFormats = _formatCalculator.ParseCustomFormat(remoteMovie, remoteMovie.Release.Size);
-                            remoteMovie.CustomFormatScore = remoteMovie?.Movie?.QualityProfile?.CalculateCustomFormatScore(remoteMovie.CustomFormats) ?? 0;
-
-                            _logger.Trace("Custom Format Score of '{0}' [{1}] calculated for '{2}'", remoteMovie.CustomFormatScore, remoteMovie.CustomFormats?.ConcatToString(), report.Title);
-
-                            remoteMovie.DownloadAllowed = remoteMovie.Movie != null;
-                            decision = GetDecisionForReport(remoteMovie, new ReleaseDecisionInformation(pushedRelease, searchCriteria));
+                            decision = EvaluateRelease(remoteMovie, pushedRelease, searchCriteria, filesByMovie);
                         }
                     }
 
@@ -162,14 +161,87 @@ namespace NzbDrone.Core.DecisionEngine
             }
         }
 
-        private DownloadDecision GetDecisionForReport(RemoteMovie remoteMovie, ReleaseDecisionInformation information)
+        private DownloadDecision EvaluateRelease(RemoteMovie remote, bool pushed, SearchCriteriaBase criteria, Dictionary<int, List<MovieFile>> filesByMovie)
         {
-            if (remoteMovie.Movie?.RequiresVersionSelection == true)
+            var movie = remote.Movie;
+            var release = remote.Release;
+            if (movie.RequiresVersionSelection || criteria?.MovieVersionId != null || release.PendingMovieVersionId.HasValue)
             {
-                return new DownloadDecision(remoteMovie, new DownloadRejection(DownloadRejectionReason.MovieVersionRequired,
-                    "This movie requires a version selection. Use Manual Import to choose the copy to keep."));
+                var result = MovieVersionMatcher.MatchRelease(movie, remote);
+                var requestedId = release.PendingMovieVersionId ?? criteria?.MovieVersionId;
+                var target = requestedId.HasValue ? movie.Versions.Find(v => v.Id == requestedId) : result.Version;
+                remote.MovieVersionId = requestedId ?? target?.Id;
+                remote.MovieVersionRevision = release.PendingMovieVersionRevision ?? target?.Revision;
+                remote.MovieVersionLabel = target?.Label;
+                remote.MovieVersionMatchReason = result.Reason;
+
+                string rejection = null;
+                if (release.PendingMovieId.HasValue &&
+                    (movie.Id != release.PendingMovieId || release.PendingMovieVersionId != target?.Id ||
+                     release.PendingMovieVersionRevision != target?.Revision))
+                {
+                    rejection = "The delayed release's movie version changed. Search again.";
+                }
+                else if (target == null || target.Id != result.Version?.Id)
+                {
+                    rejection = target != null && result.Version != null
+                        ? $"This release belongs to {result.Version.Label}. You requested {target.Label}."
+                        : result.Reason;
+                }
+                else if (criteria?.MovieVersionId != null && movie.Id != criteria.Movie.Id)
+                {
+                    rejection = "The release belongs to another movie.";
+                }
+                else
+                {
+                    rejection = MovieVersionMatcher.IneligibleReason(movie, target);
+                }
+
+                if (rejection == null)
+                {
+                    MovieFile file = null;
+                    if (target.MovieFileId.HasValue)
+                    {
+                        if (!filesByMovie.TryGetValue(movie.Id, out var files))
+                        {
+                            files = _files.GetFilesByMovie(movie.Id);
+                            filesByMovie[movie.Id] = files;
+                        }
+
+                        file = files.Find(f => f.Id == target.MovieFileId && f.MovieVersionId == target.Id);
+                        if (file == null)
+                        {
+                            rejection = "The assigned movie file changed. Search again.";
+                        }
+                    }
+
+                    if (rejection == null)
+                    {
+                        remote.Movie = movie.ForVersion(target, file);
+                    }
+                }
+
+                if (rejection != null)
+                {
+                    remote.MovieVersionMatchReason = rejection;
+                    remote.DownloadAllowed = false;
+                    return new DownloadDecision(remote, new DownloadRejection(DownloadRejectionReason.MovieVersionRequired, rejection));
+                }
+            }
+            else if (release.PendingMovieId.HasValue && release.PendingMovieId != movie.Id)
+            {
+                return new DownloadDecision(remote, new DownloadRejection(DownloadRejectionReason.WrongMovie, "The delayed release belongs to another movie."));
             }
 
+            remote.CustomFormats = _formatCalculator.ParseCustomFormat(remote, release.Size);
+            remote.CustomFormatScore = remote.Movie.QualityProfile?.CalculateCustomFormatScore(remote.CustomFormats) ?? 0;
+            remote.DownloadAllowed = true;
+            _logger.Trace("Custom Format Score of '{0}' [{1}] calculated for '{2}'", remote.CustomFormatScore, remote.CustomFormats?.ConcatToString(), release.Title);
+            return GetDecisionForReport(remote, new ReleaseDecisionInformation(pushed, criteria));
+        }
+
+        private DownloadDecision GetDecisionForReport(RemoteMovie remoteMovie, ReleaseDecisionInformation information)
+        {
             var reasons = Array.Empty<DownloadRejection>();
 
             foreach (var specifications in _specifications.GroupBy(v => v.Priority).OrderBy(v => v.Key))

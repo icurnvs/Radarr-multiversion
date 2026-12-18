@@ -13,6 +13,11 @@ namespace NzbDrone.Core.Download
         public string DownloadId { get; set; }
         public string Category { get; set; }
         public string Title { get; set; }
+        public int? MovieVersionId { get; set; }
+        public int? MovieVersionRevision { get; set; }
+        public string MovieVersionLabel { get; set; }
+        public string OriginalReleaseTitle { get; set; }
+        public int? GrabbedMovieId { get; set; }
 
         public long TotalSize { get; set; }
         public long RemainingSize { get; set; }
@@ -29,6 +34,15 @@ namespace NzbDrone.Core.Download
         public DownloadClientItem Clone()
         {
             return MemberwiseClone() as DownloadClientItem;
+        }
+
+        internal void CopyGrabFrom(DownloadClientItem item)
+        {
+            MovieVersionId = item.MovieVersionId;
+            MovieVersionRevision = item.MovieVersionRevision;
+            MovieVersionLabel = item.MovieVersionLabel;
+            OriginalReleaseTitle = item.OriginalReleaseTitle;
+            GrabbedMovieId = item.GrabbedMovieId;
         }
     }
 

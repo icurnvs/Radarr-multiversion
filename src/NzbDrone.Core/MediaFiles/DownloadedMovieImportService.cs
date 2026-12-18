@@ -8,7 +8,6 @@ using NzbDrone.Common.EnvironmentInfo;
 using NzbDrone.Common.Extensions;
 using NzbDrone.Core.Configuration;
 using NzbDrone.Core.Download;
-using NzbDrone.Core.History;
 using NzbDrone.Core.MediaFiles.MovieImport;
 using NzbDrone.Core.Movies;
 using NzbDrone.Core.Parser;
@@ -34,7 +33,6 @@ namespace NzbDrone.Core.MediaFiles
         private readonly IDetectSample _detectSample;
         private readonly IRuntimeInfo _runtimeInfo;
         private readonly IConfigService _config;
-        private readonly IHistoryService _historyService;
         private readonly Logger _logger;
 
         public DownloadedMovieImportService(IDiskProvider diskProvider,
@@ -46,7 +44,6 @@ namespace NzbDrone.Core.MediaFiles
                                                IDetectSample detectSample,
                                                IRuntimeInfo runtimeInfo,
                                                IConfigService config,
-                                               IHistoryService historyService,
                                                Logger logger)
         {
             _diskProvider = diskProvider;
@@ -58,7 +55,6 @@ namespace NzbDrone.Core.MediaFiles
             _detectSample = detectSample;
             _runtimeInfo = runtimeInfo;
             _config = config;
-            _historyService = historyService;
             _logger = logger;
         }
 
@@ -190,8 +186,6 @@ namespace NzbDrone.Core.MediaFiles
             }
 
             var cleanedUpName = GetCleanedUpFolderName(directoryInfo.Name);
-            var historyItems = _historyService.FindByDownloadId(downloadClientItem?.DownloadId ?? "");
-            var firstHistoryItem = historyItems?.OrderByDescending(h => h.Date).FirstOrDefault();
             var folderInfo = Parser.Parser.ParseMovieTitle(cleanedUpName);
 
             if (folderInfo != null)
@@ -224,6 +218,7 @@ namespace NzbDrone.Core.MediaFiles
             }
 
             if (importMode == ImportMode.Move &&
+                !movie.RequiresVersionSelection && downloadClientItem?.MovieVersionId == null &&
                 importResults.Any(i => i.Result == ImportResultType.Imported) &&
                 ShouldDeleteFolder(directoryInfo, movie))
             {

@@ -18,7 +18,15 @@ namespace NzbDrone.Core.Download
         {
             var client = _downloadClientProvider.Get(item.DownloadClientInfo.Id);
 
-            return client.GetImportItem(item, previousImportAttempt);
+            var importItem = client.GetImportItem(item, previousImportAttempt);
+            if (importItem != null)
+            {
+                importItem.DownloadId = item.DownloadId;
+                importItem.DownloadClientInfo = item.DownloadClientInfo;
+                importItem.CopyGrabFrom(item);
+            }
+
+            return importItem;
         }
     }
 }

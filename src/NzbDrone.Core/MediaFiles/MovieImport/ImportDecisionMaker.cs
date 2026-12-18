@@ -80,6 +80,9 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
             }
 
             var nonSampleVideoFileCount = GetNonSampleVideoFileCount(newFiles, movie.MovieMetadata);
+            var versionFiles = movie.RequiresVersionSelection || downloadClientItem?.MovieVersionId != null || downloadClientItem?.MovieVersionRevision != null
+                ? _mediaFileService.GetFilesByMovie(movie.Id)
+                : null;
 
             var decisions = new List<ImportDecision>();
 
@@ -97,7 +100,21 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
                     OtherVideoFiles = nonSampleVideoFileCount > 1
                 };
 
-                decisions.AddIfNotNull(GetDecision(localMovie, downloadClientItem, nonSampleVideoFileCount > 1));
+                decisions.AddIfNotNull(GetDecision(localMovie, downloadClientItem, versionFiles));
+            }
+
+            // A rescan can discover competing files for an empty slot. Keep both for review
+            // instead of making the winner depend on enumeration order or file size.
+            if (!sceneSource && downloadClientItem == null && versionFiles != null)
+            {
+                foreach (var group in decisions.Where(d => d.Approved && d.LocalMovie.MovieVersionId.HasValue)
+                                               .GroupBy(d => d.LocalMovie.MovieVersionId).Where(g => g.Count() > 1))
+                {
+                    foreach (var decision in group)
+                    {
+                        AutomaticVersionImport.LeaveUnassigned(decision.LocalMovie);
+                    }
+                }
             }
 
             return decisions;
@@ -111,7 +128,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
             return new ImportDecision(localMovie, reasons.ToArray());
         }
 
-        private ImportDecision GetDecision(LocalMovie localMovie, DownloadClientItem downloadClientItem, bool otherFiles)
+        private ImportDecision GetDecision(LocalMovie localMovie, DownloadClientItem downloadClientItem, List<MovieFile> versionFiles)
         {
             ImportDecision decision = null;
 
@@ -130,9 +147,20 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
                 }
                 else
                 {
+                    if (versionFiles != null)
+                    {
+                        var reason = AutomaticVersionImport.Select(localMovie, versionFiles);
+                        if (reason != null && (!localMovie.ExistingFile || localMovie.SceneSource || downloadClientItem != null))
+                        {
+                            return new ImportDecision(localMovie, new ImportRejection(ImportRejectionReason.MovieVersionRequired, reason));
+                        }
+                    }
+
                     if (downloadClientItem?.DownloadId.IsNotNullOrWhiteSpace() == true)
                     {
-                        var trackedDownload = _trackedDownloadService.Find(downloadClientItem.DownloadId);
+                        var trackedDownload = downloadClientItem.DownloadClientInfo == null
+                            ? _trackedDownloadService.Find(downloadClientItem.DownloadId)
+                            : _trackedDownloadService.Find(downloadClientItem.DownloadId, downloadClientItem.DownloadClientInfo.Id);
 
                         if (trackedDownload?.RemoteMovie?.Release?.IndexerFlags != null)
                         {

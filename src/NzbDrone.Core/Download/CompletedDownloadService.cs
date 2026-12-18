@@ -6,6 +6,7 @@ using NLog;
 using NzbDrone.Common.EnvironmentInfo;
 using NzbDrone.Common.Extensions;
 using NzbDrone.Common.Instrumentation.Extensions;
+using NzbDrone.Core.Datastore;
 using NzbDrone.Core.Download.TrackedDownloads;
 using NzbDrone.Core.History;
 using NzbDrone.Core.MediaFiles;
@@ -72,7 +73,7 @@ namespace NzbDrone.Core.Download
                 return;
             }
 
-            var grabbedHistories = _historyService.FindByDownloadId(trackedDownload.DownloadItem.DownloadId).Where(h => h.EventType == MovieHistoryEventType.Grabbed).ToList();
+            var grabbedHistories = HistoryForDownload(trackedDownload).Where(h => h.EventType == MovieHistoryEventType.Grabbed).ToList();
             var historyItem = grabbedHistories.MaxBy(h => h.Date);
 
             if (historyItem == null && trackedDownload.DownloadItem.Category.IsNullOrWhiteSpace())
@@ -92,7 +93,16 @@ namespace NzbDrone.Core.Download
             {
                 if (historyItem != null)
                 {
-                    movie = _movieService.GetMovie(historyItem.MovieId);
+                    try
+                    {
+                        movie = _movieService.GetMovie(historyItem.MovieId);
+                    }
+                    catch (ModelNotFoundException)
+                    {
+                        trackedDownload.Warn("The original movie no longer exists. Review the download in Manual Import.");
+                        SetStateToImportBlocked(trackedDownload);
+                        return;
+                    }
                 }
 
                 if (movie == null)
@@ -116,6 +126,13 @@ namespace NzbDrone.Core.Download
                 }
             }
 
+            if (trackedDownload.DownloadItem.GrabbedMovieId.HasValue && movie.Id != trackedDownload.DownloadItem.GrabbedMovieId)
+            {
+                trackedDownload.Warn("This download matches a different movie than the original grab. Manual Import required.");
+                SetStateToImportBlocked(trackedDownload);
+                return;
+            }
+
             trackedDownload.State = TrackedDownloadState.ImportPending;
         }
 
@@ -133,6 +150,11 @@ namespace NzbDrone.Core.Download
                 trackedDownload.Warn("Unable to parse download, automatic import is not possible.");
                 SetStateToImportBlocked(trackedDownload);
 
+                return;
+            }
+
+            if (!PrepareVersion(trackedDownload))
+            {
                 return;
             }
 
@@ -162,7 +184,8 @@ namespace NzbDrone.Core.Download
             {
                 var firstResult = importResults.First();
 
-                if (_rejectedImportService.Process(trackedDownload, firstResult))
+                if (!firstResult.ImportDecision.Rejections.Any(r => r.Reason == ImportRejectionReason.MovieVersionRequired) &&
+                    _rejectedImportService.Process(trackedDownload, firstResult))
                 {
                     return;
                 }
@@ -193,9 +216,12 @@ namespace NzbDrone.Core.Download
 
         public bool VerifyImport(TrackedDownload trackedDownload, List<ImportResult> importResults)
         {
-            var allMoviesImported = importResults.Where(c => c.Result == ImportResultType.Imported)
-                                       .Select(c => c.ImportDecision.LocalMovie.Movie)
-                                       .Any();
+            var item = trackedDownload.DownloadItem;
+            var allMoviesImported = importResults.Any(c => c.Result == ImportResultType.Imported &&
+                (!item.MovieVersionId.HasValue ||
+                 (c.ImportDecision.LocalMovie?.Movie?.Id == trackedDownload.RemoteMovie.Movie.Id &&
+                  c.ImportDecision.LocalMovie.MovieVersionId == item.MovieVersionId &&
+                  c.ImportDecision.LocalMovie.MovieVersionRevision == item.MovieVersionRevision)));
 
             if (allMoviesImported)
             {
@@ -210,7 +236,7 @@ namespace NzbDrone.Core.Download
             // episode files and still mark the download complete when all files are imported.
             var atLeastOneMovieImported = importResults.Any(c => c.Result == ImportResultType.Imported);
 
-            var historyItems = _historyService.FindByDownloadId(trackedDownload.DownloadItem.DownloadId)
+            var historyItems = HistoryForDownload(trackedDownload)
                                                   .OrderByDescending(h => h.Date)
                                                   .ToList();
 
@@ -246,13 +272,62 @@ namespace NzbDrone.Core.Download
             return false;
         }
 
+        private IEnumerable<MovieHistory> HistoryForDownload(TrackedDownload trackedDownload)
+        {
+            var item = trackedDownload.DownloadItem;
+            return _historyService.FindByDownloadId(item.DownloadId)
+                .ForDownloadClient(item.DownloadClientInfo?.Id ?? trackedDownload.DownloadClient)
+                .Where(h => !item.MovieVersionId.HasValue || (h.MovieVersionId == item.MovieVersionId && h.MovieVersionRevision == item.MovieVersionRevision));
+        }
+
+        private bool PrepareVersion(TrackedDownload tracked)
+        {
+            var movie = tracked.RemoteMovie.Movie;
+            var item = tracked.DownloadItem;
+            if (!movie.RequiresVersionSelection && !item.MovieVersionId.HasValue && !item.MovieVersionRevision.HasValue)
+            {
+                return true;
+            }
+
+            try
+            {
+                movie = _movieService.GetMovie(movie.Id);
+            }
+            catch (ModelNotFoundException)
+            {
+                movie = null;
+            }
+
+            var version = movie?.Versions.SingleOrDefault(v => v.Id == item.MovieVersionId);
+            if (version != null && item.MovieVersionRevision.HasValue &&
+                (!item.GrabbedMovieId.HasValue || item.GrabbedMovieId == movie.Id))
+            {
+                tracked.RemoteMovie.Movie = movie;
+                if (_trackedDownloadAlreadyImported.IsImported(tracked, HistoryForDownload(tracked).ToList()))
+                {
+                    // A restart can interrupt event delivery after the import committed.
+                    tracked.State = TrackedDownloadState.Imported;
+                    return false;
+                }
+
+                if (version.Revision == item.MovieVersionRevision && MovieVersionMatcher.IneligibleReason(movie, version) == null)
+                {
+                    return true;
+                }
+            }
+
+            tracked.Warn("The original movie version is missing, paused or has changed. Review the download in Manual Import.");
+            SetStateToImportBlocked(tracked);
+            return false;
+        }
+
         private void SetStateToImportBlocked(TrackedDownload trackedDownload)
         {
             trackedDownload.State = TrackedDownloadState.ImportBlocked;
 
             if (!trackedDownload.HasNotifiedManualInteractionRequired)
             {
-                var grabbedHistories = _historyService.FindByDownloadId(trackedDownload.DownloadItem.DownloadId).Where(h => h.EventType == MovieHistoryEventType.Grabbed).ToList();
+                var grabbedHistories = HistoryForDownload(trackedDownload).Where(h => h.EventType == MovieHistoryEventType.Grabbed).ToList();
 
                 trackedDownload.HasNotifiedManualInteractionRequired = true;
 
@@ -270,6 +345,12 @@ namespace NzbDrone.Core.Download
 
         private bool ValidatePath(TrackedDownload trackedDownload)
         {
+            if (trackedDownload.ImportItem == null)
+            {
+                trackedDownload.Warn("The download client has no import path available yet.");
+                return false;
+            }
+
             var downloadItemOutputPath = trackedDownload.ImportItem.OutputPath;
 
             if (downloadItemOutputPath.IsEmpty)

@@ -26,8 +26,12 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Aggregation.Aggregators.Augmenter
                 return null;
             }
 
-            var history = _downloadHistoryService.GetLatestGrab(downloadClientItem.DownloadId);
-            if (history == null)
+            var history = downloadClientItem.DownloadClientInfo?.Id is > 0
+                ? _downloadHistoryService.GetLatestGrab(downloadClientItem.DownloadId, downloadClientItem.DownloadClientInfo.Id)
+                : _downloadHistoryService.GetLatestGrab(downloadClientItem.DownloadId);
+            if (history == null || history.MovieVersionId != downloadClientItem.MovieVersionId ||
+                history.MovieVersionRevision != downloadClientItem.MovieVersionRevision ||
+                (downloadClientItem.GrabbedMovieId.HasValue && history.MovieId != downloadClientItem.GrabbedMovieId))
             {
                 return null;
             }

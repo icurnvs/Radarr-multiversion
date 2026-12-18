@@ -48,6 +48,9 @@ namespace NzbDrone.Core.Test.MediaFiles
                   .Returns(new List<ImportResult>());
 
             var downloadItem = Builder<DownloadClientItem>.CreateNew()
+                .With(i => i.MovieVersionId = null)
+                .With(i => i.MovieVersionRevision = null)
+                .With(i => i.GrabbedMovieId = null)
                 .With(v => v.DownloadId = "sab1")
                 .With(v => v.Status = DownloadItemStatus.Downloading)
                 .Build();

@@ -48,6 +48,8 @@ namespace NzbDrone.Core.Test.DecisionEngineTests.RssSync
                 .Build();
 
             _remoteMovie = Builder<RemoteMovie>.CreateNew()
+                .With(r => r.MovieVersionId = null)
+                .With(r => r.MovieVersionRevision = null)
                 .With(r => r.Movie = _movie)
                 .With(r => r.ParsedMovieInfo = new ParsedMovieInfo { Quality = new QualityModel(Quality.DVD), Languages = new List<Language> { Language.Spanish } })
                 .With(r => r.CustomFormats = new List<CustomFormat>())
@@ -123,6 +125,21 @@ namespace NzbDrone.Core.Test.DecisionEngineTests.RssSync
 
             Mocker.GetMock<IPendingReleaseService>()
                 .Verify(s => s.GetPendingQueue(), Times.Once);
+        }
+
+        [Test]
+        public void only_the_current_revision_of_the_same_version_blocks_a_push()
+        {
+            _remoteMovie.MovieVersionId = 31;
+            _remoteMovie.MovieVersionRevision = 7;
+            var pending = new RemoteMovie { Movie = _movie, MovieVersionId = 32, MovieVersionRevision = 7 };
+            GivenPendingQueue([pending]);
+            Subject.IsSatisfiedBy(_remoteMovie, _information).Accepted.Should().BeTrue();
+            pending.MovieVersionId = 31;
+            pending.MovieVersionRevision = 6;
+            Subject.IsSatisfiedBy(_remoteMovie, _information).Accepted.Should().BeTrue();
+            pending.MovieVersionRevision = 7;
+            Subject.IsSatisfiedBy(_remoteMovie, _information).Accepted.Should().BeFalse();
         }
 
         [Test]

@@ -8,6 +8,10 @@ namespace NzbDrone.Core.Parser.Model
 {
     public class RemoteMovie
     {
+        public int? MovieVersionId { get; set; }
+        public int? MovieVersionRevision { get; set; }
+        public string MovieVersionLabel { get; set; }
+        public string MovieVersionMatchReason { get; set; }
         public ReleaseInfo Release { get; set; }
         public ParsedMovieInfo ParsedMovieInfo { get; set; }
         public List<CustomFormat> CustomFormats { get; set; }

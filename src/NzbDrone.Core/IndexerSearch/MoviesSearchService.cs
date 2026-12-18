@@ -4,9 +4,12 @@ using System.Linq;
 using System.Threading.Tasks;
 using NLog;
 using NzbDrone.Common.Instrumentation.Extensions;
+using NzbDrone.Core.CustomFormats;
 using NzbDrone.Core.Datastore;
-using NzbDrone.Core.DecisionEngine;
+using NzbDrone.Core.DecisionEngine.Specifications;
 using NzbDrone.Core.Download;
+using NzbDrone.Core.Download.TrackedDownloads;
+using NzbDrone.Core.MediaFiles;
 using NzbDrone.Core.Messaging.Commands;
 using NzbDrone.Core.Movies;
 using NzbDrone.Core.Queue;
@@ -20,6 +23,9 @@ namespace NzbDrone.Core.IndexerSearch
         private readonly ISearchForReleases _releaseSearchService;
         private readonly IProcessDownloadDecisions _processDownloadDecisions;
         private readonly IQueueService _queueService;
+        private readonly IMediaFileService _files;
+        private readonly IUpgradableSpecification _upgrade;
+        private readonly ICustomFormatCalculationService _formats;
         private readonly Logger _logger;
 
         public MovieSearchService(IMovieService movieService,
@@ -27,6 +33,9 @@ namespace NzbDrone.Core.IndexerSearch
                                    ISearchForReleases releaseSearchService,
                                    IProcessDownloadDecisions processDownloadDecisions,
                                    IQueueService queueService,
+                                   IMediaFileService files,
+                                   IUpgradableSpecification upgrade,
+                                   ICustomFormatCalculationService formats,
                                    Logger logger)
         {
             _movieService = movieService;
@@ -34,38 +43,28 @@ namespace NzbDrone.Core.IndexerSearch
             _releaseSearchService = releaseSearchService;
             _processDownloadDecisions = processDownloadDecisions;
             _queueService = queueService;
+            _files = files;
+            _upgrade = upgrade;
+            _formats = formats;
             _logger = logger;
         }
 
         public void Execute(MoviesSearchCommand message)
         {
-            var userInvokedSearch = message.Trigger == CommandTrigger.Manual;
+            if (message.MovieVersionRevision.HasValue && !message.MovieVersionId.HasValue)
+            {
+                return;
+            }
 
             var movies = _movieService.GetMovies(message.MovieIds)
-                .Where(m => (m.Monitored && m.IsAvailable()) || userInvokedSearch)
-                .ToList();
-
-            SearchForBulkMovies(movies, userInvokedSearch).GetAwaiter().GetResult();
+                .Where(m => (m.Monitored && m.IsAvailable()) || message.Trigger == CommandTrigger.Manual);
+            SearchForBulkMovies(movies, message).GetAwaiter().GetResult();
         }
 
         public void Execute(MissingMoviesSearchCommand message)
         {
-            var pagingSpec = new PagingSpec<Movie>
-            {
-                Page = 1,
-                PageSize = 100000,
-                SortDirection = SortDirection.Ascending,
-                SortKey = "Id"
-            };
-
-            pagingSpec.FilterExpressions.Add(v => v.Monitored == true);
-
-            var movies = _movieService.MoviesWithoutFiles(pagingSpec).Records.ToList();
-
-            var queue = _queueService.GetQueue().Where(q => q.Movie != null).Select(q => q.Movie.Id);
-            var missing = movies.Where(e => !queue.Contains(e.Id)).ToList();
-
-            SearchForBulkMovies(missing, message.Trigger == CommandTrigger.Manual).GetAwaiter().GetResult();
+            var movies = _movieService.GetAllMovies().Where(m => m.Monitored && m.Year > 0 && (!m.HasFile || m.RequiresVersionSelection));
+            SearchForBulkMovies(movies, message).GetAwaiter().GetResult();
         }
 
         public void Execute(CutoffUnmetMoviesSearchCommand message)
@@ -79,40 +78,82 @@ namespace NzbDrone.Core.IndexerSearch
             };
 
             pagingSpec.FilterExpressions.Add(v => v.Monitored == true);
-
-            var movies = _movieCutoffService.MoviesWhereCutoffUnmet(pagingSpec).Records.ToList();
-
-            var queue = _queueService.GetQueue().Where(q => q.Movie != null).Select(q => q.Movie.Id);
-            var missing = movies.Where(e => !queue.Contains(e.Id)).ToList();
-
-            SearchForBulkMovies(missing, message.Trigger == CommandTrigger.Manual).GetAwaiter().GetResult();
+            var legacy = _movieCutoffService.MoviesWhereCutoffUnmet(pagingSpec).Records.Where(m => !m.RequiresVersionSelection);
+            var managed = _movieService.GetAllMovies().Where(m => m.Monitored && m.RequiresVersionSelection);
+            SearchForBulkMovies(legacy.Concat(managed), message).GetAwaiter().GetResult();
         }
 
-        private async Task SearchForBulkMovies(List<Movie> movies, bool userInvokedSearch)
+        private async Task SearchForBulkMovies(IEnumerable<Movie> candidates, Command command)
         {
-            _logger.ProgressInfo("Performing search for {0} movies", movies.Count);
+            var requested = command as MoviesSearchCommand;
+            var manual = command.Trigger == CommandTrigger.Manual;
+            var movies = candidates.DistinctBy(m => m.Id).OrderBy(m => m.LastSearchTime ?? DateTime.MinValue).ToList();
+            var queued = _queueService.GetQueue().Where(q => q.Movie != null && q.TrackedDownloadState != TrackedDownloadState.FailedPending)
+                .ToLookup(q => q.Movie.Id, q => q.RemoteMovie?.MovieVersionId);
             var downloadedCount = 0;
+            _logger.ProgressInfo("Performing search for {0} movies", movies.Count);
 
-            foreach (var movieId in movies.Where(m => !m.RequiresVersionSelection).GroupBy(e => e.Id).OrderBy(g => g.Min(m => m.LastSearchTime ?? DateTime.MinValue)))
+            foreach (var movie in movies)
             {
-                List<DownloadDecision> decisions;
-
                 try
                 {
-                    decisions = await _releaseSearchService.MovieSearch(movieId.Key, userInvokedSearch, false);
+                    var versionId = requested?.MovieVersionId;
+                    HashSet<int> targets = null;
+                    if (movie.RequiresVersionSelection || versionId.HasValue)
+                    {
+                        if (!movie.Monitored || (requested?.IsRetry == true && !versionId.HasValue))
+                        {
+                            continue;
+                        }
+
+                        var currentFiles = command is CutoffUnmetMoviesSearchCommand ? _files.GetFilesByMovie(movie.Id) : null;
+                        targets = movie.Versions.Where(v =>
+                            (!versionId.HasValue || v.Id == versionId) &&
+                            (requested?.MovieVersionRevision == null || requested.MovieVersionRevision == v.Revision) &&
+                            !queued[movie.Id].Contains(v.Id) && MovieVersionMatcher.IneligibleReason(movie, v) == null &&
+                            (command is not MissingMoviesSearchCommand || !v.MovieFileId.HasValue) &&
+                            (currentFiles == null || BelowCutoff(movie, v, currentFiles)))
+                            .Select(v => v.Id).ToHashSet();
+
+                        if (targets.Count == 0)
+                        {
+                            continue;
+                        }
+                    }
+                    else if (requested == null && queued.Contains(movie.Id))
+                    {
+                        continue;
+                    }
+
+                    var decisions = await _releaseSearchService.MovieSearch(movie, manual, false, versionId, targets);
+                    if (targets != null)
+                    {
+                        decisions = decisions.Where(d => d.RemoteMovie.Movie?.Id == movie.Id &&
+                            d.RemoteMovie.MovieVersionId is int id && targets.Contains(id) &&
+                            (requested?.MovieVersionRevision == null || requested.MovieVersionRevision == d.RemoteMovie.MovieVersionRevision)).ToList();
+                    }
+
+                    downloadedCount += (await _processDownloadDecisions.ProcessDecisions(decisions)).Grabbed.Count;
                 }
                 catch (Exception ex)
                 {
-                    _logger.Error(ex, "Unable to search for movie: [{0}]", movieId.Key);
-                    continue;
+                    _logger.Error(ex, "Unable to search for movie: [{0}]", movie.Id);
                 }
-
-                var processDecisions = await _processDownloadDecisions.ProcessDecisions(decisions);
-
-                downloadedCount += processDecisions.Grabbed.Count;
             }
 
             _logger.ProgressInfo("Completed search for {0} movies. {1} reports downloaded.", movies.Count, downloadedCount);
+        }
+
+        private bool BelowCutoff(Movie movie, MovieVersion target, List<MovieFile> files)
+        {
+            var file = files.Find(f => f.Id == target.MovieFileId && f.MovieVersionId == target.Id);
+            if (file == null || !target.QualityProfile.UpgradeAllowed)
+            {
+                return false;
+            }
+
+            var scoped = movie.ForVersion(target, file);
+            return _upgrade.CutoffNotMet(target.QualityProfile, file.Quality, _formats.ParseCustomFormat(scoped.MovieFile));
         }
     }
 }

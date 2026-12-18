@@ -40,6 +40,7 @@ namespace NzbDrone.Core.Download
             var qualifiedReports = GetQualifiedReports(decisions);
             var prioritizedDecisions = _prioritizeDownloadDecision.PrioritizeDecisionsForMovies(qualifiedReports);
             var grabbed = new List<DownloadDecision>();
+            var downloads = new HashSet<string>();
             var pending = new List<DownloadDecision>();
             var rejected = decisions.Where(d => d.Rejected).ToList();
 
@@ -52,8 +53,8 @@ namespace NzbDrone.Core.Download
             {
                 var downloadProtocol = report.RemoteMovie.Release.DownloadProtocol;
 
-                // Skip if already grabbed
-                if (IsMovieProcessed(grabbed, report))
+                var key = ReleaseIdentity.Key(report.RemoteMovie.Release);
+                if (IsMovieProcessed(grabbed, report) || (key != null && downloads.Contains(key)))
                 {
                     continue;
                 }
@@ -78,6 +79,11 @@ namespace NzbDrone.Core.Download
                     case ProcessedDecisionResult.Grabbed:
                         {
                             grabbed.Add(report);
+                            if (key != null)
+                            {
+                                downloads.Add(key);
+                            }
+
                             break;
                         }
 
@@ -168,10 +174,8 @@ namespace NzbDrone.Core.Download
         {
             var movieId = report.RemoteMovie.Movie.Id;
 
-            return decisions.Select(r => r.RemoteMovie.Movie)
-                            .Select(e => e.Id)
-                            .ToList()
-                            .Contains(movieId);
+            return decisions.Any(d => d.RemoteMovie.Movie.Id == movieId &&
+                                      d.RemoteMovie.MovieVersionId == report.RemoteMovie.MovieVersionId);
         }
 
         private void PreparePending(List<Tuple<DownloadDecision, PendingReleaseReason>> queue, List<DownloadDecision> grabbed, List<DownloadDecision> pending, DownloadDecision report, PendingReleaseReason reason)

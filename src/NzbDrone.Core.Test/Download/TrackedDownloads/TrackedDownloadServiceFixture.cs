@@ -302,7 +302,7 @@ namespace NzbDrone.Core.Test.Download.TrackedDownloads
                 .Returns([]);
 
             Mocker.GetMock<IDownloadHistoryService>()
-                .Setup(s => s.GetLatestDownloadHistoryItem(It.Is<string>(sr => sr == "35238")))
+                .Setup(s => s.GetLatestDownloadHistoryItem("35238", 1))
                 .Returns(new DownloadHistory
                 {
                     MovieId = 5,
@@ -347,7 +347,7 @@ namespace NzbDrone.Core.Test.Download.TrackedDownloads
             Subject.Handle(new MovieGrabbedEvent(remoteMovie) { DownloadId = "35238" });
 
             Mocker.GetMock<IDownloadHistoryService>()
-                .Setup(s => s.GetLatestDownloadHistoryItem(It.Is<string>(sr => sr == "35238")))
+                .Setup(s => s.GetLatestDownloadHistoryItem("35238", 1))
                 .Returns(new DownloadHistory
                 {
                     MovieId = 5,
@@ -366,7 +366,7 @@ namespace NzbDrone.Core.Test.Download.TrackedDownloads
                 .Returns([]);
 
             Mocker.GetMock<IDownloadHistoryService>()
-                .Setup(s => s.GetLatestDownloadHistoryItem(It.Is<string>(sr => sr == "35238")))
+                .Setup(s => s.GetLatestDownloadHistoryItem("35238", 1))
                 .Returns(new DownloadHistory
                 {
                     MovieId = 5,

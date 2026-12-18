@@ -112,6 +112,8 @@ namespace NzbDrone.Core.MediaFiles.MovieImport
                     if (downloadClientItem?.DownloadId.IsNotNullOrWhiteSpace() == true)
                     {
                         var grabHistory = _historyService.FindByDownloadId(downloadClientItem.DownloadId)
+                            .ForDownloadClient(downloadClientItem.DownloadClientInfo?.Id)
+                            .Where(h => h.MovieVersionId == localMovie.MovieVersionId && h.MovieVersionRevision == localMovie.MovieVersionRevision)
                             .OrderByDescending(h => h.Date)
                             .FirstOrDefault(h => h.EventType == MovieHistoryEventType.Grabbed);
 

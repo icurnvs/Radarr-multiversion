@@ -47,7 +47,8 @@ namespace NzbDrone.Core.DecisionEngine.Specifications
                     return DownloadSpecDecision.Accept();
                 }
 
-                var historyForMovie = _historyService.GetByMovieId(movie.Id, null);
+                var historyForMovie = _historyService.GetByMovieId(movie.Id, null)
+                    .Where(h => !subject.MovieVersionId.HasValue || h.MovieVersionId == subject.MovieVersionId).ToList();
                 var lastGrabbed = historyForMovie.FirstOrDefault(h => h.EventType == MovieHistoryEventType.Grabbed);
 
                 if (lastGrabbed == null)
@@ -57,7 +58,7 @@ namespace NzbDrone.Core.DecisionEngine.Specifications
 
                 var imported = historyForMovie.FirstOrDefault(h =>
                     h.EventType == MovieHistoryEventType.DownloadFolderImported &&
-                    h.DownloadId == lastGrabbed.DownloadId);
+                    h.DownloadId == lastGrabbed.DownloadId && h.GetDownloadClientId() == lastGrabbed.GetDownloadClientId());
 
                 if (imported == null)
                 {

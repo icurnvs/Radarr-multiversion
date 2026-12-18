@@ -15,6 +15,7 @@ using NzbDrone.Core.Extras.Subtitles;
 using NzbDrone.Core.History;
 using NzbDrone.Core.Lifecycle;
 using NzbDrone.Core.MediaFiles.Events;
+using NzbDrone.Core.MediaFiles.MovieImport;
 using NzbDrone.Core.Messaging;
 using NzbDrone.Core.Messaging.Commands;
 using NzbDrone.Core.Messaging.Events;
@@ -42,6 +43,8 @@ public class VersionImportService : IVersionImportService, IHandle<ApplicationSt
     private readonly IConfigService _config;
     private readonly IAppFolderInfo _folders;
     private readonly IHistoryService _history;
+    private readonly IVersionUpgradePolicy _upgrades;
+    private readonly ILocalMovieCustomFormatCalculationService _formats;
     private readonly ISubtitleFileService _subtitles;
     private readonly IMetadataFileService _metadata;
     private readonly IOtherExtraFileService _extras;
@@ -56,6 +59,8 @@ public class VersionImportService : IVersionImportService, IHandle<ApplicationSt
                                 IConfigService config,
                                 IAppFolderInfo folders,
                                 IHistoryService history,
+                                IVersionUpgradePolicy upgrades,
+                                ILocalMovieCustomFormatCalculationService formats,
                                 ISubtitleFileService subtitles,
                                 IMetadataFileService metadata,
                                 IOtherExtraFileService extras,
@@ -70,6 +75,8 @@ public class VersionImportService : IVersionImportService, IHandle<ApplicationSt
         _config = config;
         _folders = folders;
         _history = history;
+        _upgrades = upgrades;
+        _formats = formats;
         _subtitles = subtitles;
         _metadata = metadata;
         _extras = extras;
@@ -245,6 +252,24 @@ public class VersionImportService : IVersionImportService, IHandle<ApplicationSt
         local.Movie = movie;
         local.VersionFile = current;
         file.Movie = movie;
+
+        if (local.AutomaticVersionImport)
+        {
+            if (MovieVersionMatcher.IneligibleReason(movie, version) != null || local.OtherVideoFiles ||
+                version.QualityProfileId != local.VersionProfile?.Id || AutomaticVersionImport.Match(movie, local).Version?.Id != version.Id)
+            {
+                throw new CommandFailedException("The file no longer matches an eligible version. Review the download in Manual Import.");
+            }
+
+            local.VersionProfile = version.QualityProfile;
+            _formats.UpdateMovieCustomFormats(local);
+            var decision = _upgrades.Evaluate(local);
+            if (!decision.Accepted)
+            {
+                throw new CommandFailedException("{0}", decision.Message);
+            }
+        }
+
         var source = Path.GetFullPath(local.Path);
         var videoExtensions = MediaFileExtensions.Extensions;
         if (!File.Exists(source) || new FileInfo(source).Length == 0 || !videoExtensions.Contains(Path.GetExtension(source)))

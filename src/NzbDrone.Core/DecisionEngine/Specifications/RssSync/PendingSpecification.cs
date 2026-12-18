@@ -37,14 +37,12 @@ namespace NzbDrone.Core.DecisionEngine.Specifications.RssSync
 
             var pending = _pendingReleaseService.GetPendingQueue();
 
-            var matchingMovie = pending.Where(q => q.RemoteMovie?.Movie != null &&
-                                                   q.RemoteMovie.Movie.Id == subject.Movie.Id)
-                .ToList();
-
-            if (matchingMovie.Any())
+            if (pending.Any(q => q.RemoteMovie?.Movie?.Id == subject.Movie.Id &&
+                                 q.RemoteMovie.MovieVersionId == subject.MovieVersionId &&
+                                 q.RemoteMovie.MovieVersionRevision == subject.MovieVersionRevision))
             {
-                _logger.Debug("Release containing at least one matching movie is already pending. Delaying pushed release");
-                return DownloadSpecDecision.Reject(DownloadRejectionReason.MinimumAgeDelayPushed, "Release containing at least one matching movie is already pending, delaying pushed release");
+                _logger.Debug("A release for this movie version is already pending. Delaying pushed release");
+                return DownloadSpecDecision.Reject(DownloadRejectionReason.MinimumAgeDelayPushed, "A release for this movie version is already pending, delaying pushed release");
             }
 
             return DownloadSpecDecision.Accept();

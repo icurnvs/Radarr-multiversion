@@ -26,6 +26,9 @@ namespace NzbDrone.Core.Test.Download.CompletedDownloadServiceTests
         public void Setup()
         {
             var completed = Builder<DownloadClientItem>.CreateNew()
+                                                    .With(h => h.GrabbedMovieId = null)
+                                                    .With(h => h.MovieVersionId = null)
+                                                    .With(h => h.MovieVersionRevision = null)
                                                     .With(h => h.Status = DownloadItemStatus.Completed)
                                                     .With(h => h.OutputPath = new OsPath(@"C:\DropFolder\MyDownload".AsOsAgnostic()))
                                                     .With(h => h.Title = "Drone.S01E01.HDTV")

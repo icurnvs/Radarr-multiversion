@@ -159,8 +159,8 @@ namespace NzbDrone.Core.MediaFiles
 
             if (movie.RequiresVersionSelection)
             {
-                // Discover new paths as unassigned before detaching the old paths.
-                // Never match a renamed file to a cut based only on size or title.
+                // Only attach a unique, positive match to an empty version. Discover new paths
+                // before detaching absent originals so a rename cannot overwrite ownership.
                 CleanMediaFiles(movie, mediaFileList);
                 movieFiles = _mediaFileService.GetFilesByMovie(movie.Id);
                 movie = _movieService.GetMovie(movie.Id);

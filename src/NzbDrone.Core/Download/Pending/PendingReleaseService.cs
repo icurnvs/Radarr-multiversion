@@ -10,6 +10,7 @@ using NzbDrone.Core.DecisionEngine;
 using NzbDrone.Core.Download.Aggregation;
 using NzbDrone.Core.Indexers;
 using NzbDrone.Core.Jobs;
+using NzbDrone.Core.MediaFiles;
 using NzbDrone.Core.Messaging.Events;
 using NzbDrone.Core.Movies;
 using NzbDrone.Core.Movies.Events;
@@ -30,7 +31,7 @@ namespace NzbDrone.Core.Download.Pending
         List<Queue.Queue> GetPendingQueue();
         Queue.Queue FindPendingQueueItem(int queueId);
         void RemovePendingQueueItems(int queueId);
-        RemoteMovie OldestPendingRelease(int movieId);
+        RemoteMovie OldestPendingRelease(int movieId, int? movieVersionId = null);
     }
 
     public class PendingReleaseService : IPendingReleaseService,
@@ -50,6 +51,7 @@ namespace NzbDrone.Core.Download.Pending
         private readonly IDownloadClientFactory _downloadClientFactory;
         private readonly IIndexerFactory _indexerFactory;
         private readonly IEventAggregator _eventAggregator;
+        private readonly IMediaFileService _files;
         private readonly Logger _logger;
 
         public PendingReleaseService(IIndexerStatusService indexerStatusService,
@@ -64,6 +66,7 @@ namespace NzbDrone.Core.Download.Pending
                                      IDownloadClientFactory downloadClientFactory,
                                      IIndexerFactory indexerFactory,
                                      IEventAggregator eventAggregator,
+                                     IMediaFileService files,
                                      Logger logger)
         {
             _indexerStatusService = indexerStatusService;
@@ -78,6 +81,7 @@ namespace NzbDrone.Core.Download.Pending
             _downloadClientFactory = downloadClientFactory;
             _indexerFactory = indexerFactory;
             _eventAggregator = eventAggregator;
+            _files = files;
             _logger = logger;
         }
 
@@ -91,20 +95,26 @@ namespace NzbDrone.Core.Download.Pending
             foreach (var movieDecisions in decisions.GroupBy(v => v.Item1.RemoteMovie.Movie.Id))
             {
                 var movie = movieDecisions.First().Item1.RemoteMovie.Movie;
-                var alreadyPending = _repository.AllByMovieId(movie.Id);
+                var alreadyPending = _repository.AllByMovieId(movie.Id)?.ToList() ?? [];
+                var processed = new HashSet<PendingRelease>();
 
                 foreach (var pair in movieDecisions)
                 {
                     var decision = pair.Item1;
                     var reason = pair.Item2;
 
-                    var existingReports = alreadyPending ?? Enumerable.Empty<PendingRelease>();
-
-                    var matchingReports = existingReports.Where(MatchingReleasePredicate(decision.RemoteMovie.Release)).ToList();
+                    var matchingReports = alreadyPending.Where(MatchingReleasePredicate(decision.RemoteMovie))
+                        .OrderByDescending(p => p.Reason == PendingReleaseReason.DownloadClientUnavailable)
+                        .ThenBy(p => p.Added)
+                        .ToList();
 
                     if (matchingReports.Any())
                     {
                         var matchingReport = matchingReports.First();
+                        if (!processed.Add(matchingReport) && reason == PendingReleaseReason.Fallback)
+                        {
+                            continue;
+                        }
 
                         if (matchingReport.Reason != reason)
                         {
@@ -139,21 +149,16 @@ namespace NzbDrone.Core.Download.Pending
                     }
 
                     _logger.Debug("Adding release {0} to pending releases with reason {1}", decision.RemoteMovie, reason);
-                    Insert(decision, reason);
+                    var inserted = Insert(decision, reason);
+                    alreadyPending.Add(inserted);
+                    processed.Add(inserted);
                 }
             }
         }
 
         public List<ReleaseInfo> GetPending()
         {
-            var releases = _repository.All().Select(p =>
-            {
-                var release = p.Release;
-
-                release.PendingReleaseReason = p.Reason;
-
-                return release;
-            }).ToList();
+            var releases = _repository.All().Where(p => p.Release != null).Select(p => p.Release.ForPending(p)).ToList();
 
             if (releases.Any())
             {
@@ -200,7 +205,7 @@ namespace NzbDrone.Core.Download.Pending
             }
 
             // Return best quality release for each movie
-            var deduped = queued.Where(q => q.Movie != null).GroupBy(q => q.Movie.Id).Select(g =>
+            var deduped = queued.Where(q => q.Movie != null).GroupBy(q => (q.Movie.Id, q.RemoteMovie.MovieVersionId)).Select(g =>
             {
                 var movies = g.First().Movie;
 
@@ -222,16 +227,18 @@ namespace NzbDrone.Core.Download.Pending
             var targetItem = FindPendingRelease(queueId);
             var movieReleases = _repository.AllByMovieId(targetItem.MovieId);
 
-            var releasesToRemove = movieReleases.Where(c => c.ParsedMovieInfo.PrimaryMovieTitle == targetItem.ParsedMovieInfo.PrimaryMovieTitle);
+            var releasesToRemove = movieReleases.Where(c => c.MovieVersionId == targetItem.MovieVersionId &&
+                c.MovieVersionRevision == targetItem.MovieVersionRevision &&
+                c.ParsedMovieInfo?.PrimaryMovieTitle == targetItem.ParsedMovieInfo?.PrimaryMovieTitle);
 
             _repository.DeleteMany(releasesToRemove.Select(c => c.Id));
         }
 
-        public RemoteMovie OldestPendingRelease(int movieId)
+        public RemoteMovie OldestPendingRelease(int movieId, int? movieVersionId = null)
         {
             var movieReleases = GetPendingReleases(movieId);
 
-            return movieReleases.Select(r => r.RemoteMovie)
+            return movieReleases.Where(r => r.MovieVersionId == movieVersionId).Select(r => r.RemoteMovie)
                                  .MaxBy(p => p.Release.AgeHours);
         }
 
@@ -250,6 +257,7 @@ namespace NzbDrone.Core.Download.Pending
             var result = new List<PendingRelease>();
 
             var movieMap = new Dictionary<int, Movie>();
+            var fileMap = new Dictionary<int, List<MovieFile>>();
 
             if (knownRemoteMovies != null)
             {
@@ -269,9 +277,37 @@ namespace NzbDrone.Core.Download.Pending
                 var movie = movieMap.GetValueOrDefault(release.MovieId);
 
                 // Just in case the movie was removed, but wasn't cleaned up yet (housekeeper will clean it up)
-                if (movie == null)
+                if (movie == null || release.Release == null || release.ParsedMovieInfo == null)
                 {
                     continue;
+                }
+
+                MovieVersion target = null;
+                if (release.MovieVersionId.HasValue || movie.RequiresVersionSelection)
+                {
+                    target = movie.Versions.Find(v => v.Id == release.MovieVersionId && v.Revision == release.MovieVersionRevision);
+                    if (target == null || MovieVersionMatcher.IneligibleReason(movie, target) != null)
+                    {
+                        continue;
+                    }
+
+                    MovieFile assigned = null;
+                    if (target.MovieFileId.HasValue)
+                    {
+                        if (!fileMap.TryGetValue(movie.Id, out var files))
+                        {
+                            files = _files.GetFilesByMovie(movie.Id);
+                            fileMap[movie.Id] = files;
+                        }
+
+                        assigned = files.Find(f => f.Id == target.MovieFileId && f.MovieVersionId == target.Id);
+                        if (assigned == null)
+                        {
+                            continue;
+                        }
+                    }
+
+                    movie = movie.ForVersion(target, assigned);
                 }
 
                 // Languages will be empty if added before upgrading to v4, reparsing the languages if they're empty will set it to Unknown or better.
@@ -283,6 +319,9 @@ namespace NzbDrone.Core.Download.Pending
                 release.RemoteMovie = new RemoteMovie
                 {
                     Movie = movie,
+                    MovieVersionId = release.MovieVersionId,
+                    MovieVersionRevision = release.MovieVersionRevision,
+                    MovieVersionLabel = target?.Label,
                     MovieMatchType = release.AdditionalInfo?.MovieMatchType ?? MovieMatchType.Unknown,
                     ReleaseSource = release.AdditionalInfo?.ReleaseSource ?? ReleaseSourceType.Unknown,
                     ParsedMovieInfo = release.ParsedMovieInfo,
@@ -291,6 +330,16 @@ namespace NzbDrone.Core.Download.Pending
 
                 _aggregationService.Augment(release.RemoteMovie);
                 release.RemoteMovie.CustomFormats = _formatCalculator.ParseCustomFormat(release.RemoteMovie, release.Release.Size);
+
+                if (target != null)
+                {
+                    if (MovieVersionMatcher.MatchRelease(movie, release.RemoteMovie).Version?.Id != target.Id)
+                    {
+                        continue;
+                    }
+
+                    release.RemoteMovie.CustomFormatScore = target.QualityProfile.CalculateCustomFormatScore(release.RemoteMovie.CustomFormats);
+                }
 
                 result.Add(release);
             }
@@ -344,17 +393,20 @@ namespace NzbDrone.Core.Download.Pending
                 Status = Enum.TryParse(pendingRelease.Reason.ToString(), out QueueStatus outValue) ? outValue : QueueStatus.Unknown,
                 Protocol = pendingRelease.RemoteMovie.Release.DownloadProtocol,
                 Indexer = pendingRelease.RemoteMovie.Release.Indexer,
+                DownloadClientId = indexer?.DownloadClientId ?? 0,
                 DownloadClient = downloadClientName
             };
 
             return queue;
         }
 
-        private void Insert(DownloadDecision decision, PendingReleaseReason reason)
+        private PendingRelease Insert(DownloadDecision decision, PendingReleaseReason reason)
         {
             var release = new PendingRelease
             {
                 MovieId = decision.RemoteMovie.Movie.Id,
+                MovieVersionId = decision.RemoteMovie.MovieVersionId,
+                MovieVersionRevision = decision.RemoteMovie.MovieVersionRevision,
                 ParsedMovieInfo = decision.RemoteMovie.ParsedMovieInfo,
                 Release = decision.RemoteMovie.Release,
                 Title = decision.RemoteMovie.Release.Title,
@@ -375,6 +427,7 @@ namespace NzbDrone.Core.Download.Pending
             _repository.Insert(release);
 
             _eventAggregator.PublishEvent(new PendingReleasesUpdatedEvent());
+            return release;
         }
 
         private void Delete(PendingRelease pendingRelease)
@@ -383,11 +436,17 @@ namespace NzbDrone.Core.Download.Pending
             _eventAggregator.PublishEvent(new PendingReleasesUpdatedEvent());
         }
 
-        private static Func<PendingRelease, bool> MatchingReleasePredicate(ReleaseInfo release)
+        private static Func<PendingRelease, bool> MatchingReleasePredicate(RemoteMovie remote)
         {
-            return p => p.Title == release.Title &&
-                   p.Release.PublishDate == release.PublishDate &&
-                   p.Release.Indexer == release.Indexer;
+            var release = remote.Release;
+            var key = ReleaseIdentity.Key(release);
+            return p => p.MovieId == remote.Movie?.Id &&
+                   p.MovieVersionId == remote.MovieVersionId &&
+                   p.MovieVersionRevision == remote.MovieVersionRevision &&
+                   p.Release != null &&
+                   (remote.MovieVersionId.HasValue && key != null
+                       ? key == ReleaseIdentity.Key(p.Release)
+                       : p.Title == release.Title && p.Release.PublishDate == release.PublishDate && p.Release.Indexer == release.Indexer);
         }
 
         private int GetDelay(RemoteMovie remoteMovie)
@@ -403,8 +462,8 @@ namespace NzbDrone.Core.Download.Pending
         {
             var pendingReleases = GetPendingReleases(remoteMovie.Movie.Id);
 
-            var existingReports = pendingReleases.Where(r => r.RemoteMovie.Movie.Id == remoteMovie.Movie.Id)
-                                                             .ToList();
+            var existingReports = pendingReleases.Where(r => r.MovieVersionId == remoteMovie.MovieVersionId &&
+                r.MovieVersionRevision == remoteMovie.MovieVersionRevision).ToList();
 
             if (existingReports.Empty())
             {
@@ -431,16 +490,30 @@ namespace NzbDrone.Core.Download.Pending
         private void RemoveRejected(List<DownloadDecision> rejected)
         {
             _logger.Debug("Removing failed releases from pending");
-            var pending = GetPendingReleases();
+
+            // Invalid or deleted targets cannot be hydrated. Their original row IDs still identify
+            // the exact delayed release, even when reparsing finds a different movie or version.
+            var pending = _repository.All().ToList();
 
             foreach (var rejectedRelease in rejected)
             {
-                var matching = pending.Where(MatchingReleasePredicate(rejectedRelease.RemoteMovie.Release));
+                var remote = rejectedRelease.RemoteMovie;
+                if (remote?.Release == null)
+                {
+                    continue;
+                }
 
-                foreach (var pendingRelease in matching)
+                var matching = remote.Release.PendingReleaseId is int id
+                    ? pending.Where(p => p.Id == id && p.MovieId == remote.Release.PendingMovieId &&
+                        p.MovieVersionId == remote.Release.PendingMovieVersionId &&
+                        p.MovieVersionRevision == remote.Release.PendingMovieVersionRevision)
+                    : pending.Where(MatchingReleasePredicate(remote));
+
+                foreach (var pendingRelease in matching.ToList())
                 {
                     _logger.Debug("Removing previously pending release, as it has now been rejected.");
                     Delete(pendingRelease);
+                    pending.Remove(pendingRelease);
                 }
             }
         }

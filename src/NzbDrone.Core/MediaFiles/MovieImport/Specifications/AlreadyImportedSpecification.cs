@@ -40,7 +40,10 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Specifications
             }
 
             var movieImportedHistory = _historyService.GetByMovieId(movie.Id, null)
+                .Where(h => h.DownloadId == downloadClientItem.DownloadId)
+                .ForDownloadClient(downloadClientItem.DownloadClientInfo?.Id)
                 .Where(h => !localMovie.MovieVersionId.HasValue || h.MovieVersionId == localMovie.MovieVersionId)
+                .Where(h => !localMovie.AutomaticVersionImport || h.MovieVersionRevision == localMovie.MovieVersionRevision)
                 .ToList();
             var lastImported = movieImportedHistory.FirstOrDefault(h =>
                 h.DownloadId == downloadClientItem.DownloadId &&

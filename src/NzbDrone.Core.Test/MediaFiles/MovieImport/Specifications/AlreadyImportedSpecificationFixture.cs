@@ -53,6 +53,7 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Specifications
         public void should_check_the_version_and_source_path_for_imported_downloads(int? previousVersion, bool samePath, bool accepted)
         {
             _localMovie.MovieVersionId = 12;
+            _downloadClientItem.DownloadClientInfo = new DownloadClientItemClientInfo { Id = 7 };
             GivenHistory(new List<MovieHistory>
             {
                 new MovieHistory
@@ -63,6 +64,7 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Specifications
                     DownloadId = _downloadClientItem.DownloadId,
                     Data = new Dictionary<string, string>
                     {
+                        [MovieHistory.DOWNLOAD_CLIENT_ID] = "7",
                         ["droppedPath"] = samePath ? _localMovie.Path : @"C:\Test\Unsorted\Other.mkv".AsOsAgnostic()
                     }
                 }
@@ -90,6 +92,7 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Specifications
         {
             var history = Builder<MovieHistory>.CreateListOfSize(1)
                 .All()
+                .With(h => h.MovieVersionId = null)
                 .With(h => h.MovieId = _movie.Id)
                 .With(h => h.EventType = MovieHistoryEventType.Grabbed)
                 .Build()
@@ -105,6 +108,7 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Specifications
         {
             var history = Builder<MovieHistory>.CreateListOfSize(3)
                 .All()
+                .With(h => h.MovieVersionId = null)
                 .With(h => h.MovieId = _movie.Id)
                 .TheFirst(1)
                 .With(h => h.EventType = MovieHistoryEventType.Grabbed)
@@ -128,6 +132,7 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Specifications
         {
             var history = Builder<MovieHistory>.CreateListOfSize(2)
                 .All()
+                .With(h => h.MovieVersionId = null)
                 .With(h => h.MovieId = _movie.Id)
                 .TheFirst(1)
                 .With(h => h.EventType = MovieHistoryEventType.DownloadFolderImported)

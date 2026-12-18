@@ -7,6 +7,7 @@ using NzbDrone.Common.Extensions;
 using NzbDrone.Common.Instrumentation.Extensions;
 using NzbDrone.Core.Download;
 using NzbDrone.Core.Download.TrackedDownloads;
+using NzbDrone.Core.History;
 using NzbDrone.Core.MediaFiles.Commands;
 using NzbDrone.Core.MediaFiles.MovieImport;
 using NzbDrone.Core.Messaging.Commands;
@@ -18,6 +19,7 @@ namespace NzbDrone.Core.MediaFiles
         private readonly IDownloadedMovieImportService _downloadedMovieImportService;
         private readonly ITrackedDownloadService _trackedDownloadService;
         private readonly IDiskProvider _diskProvider;
+        private readonly IHistoryService _history;
         private readonly ICompletedDownloadService _completedDownloadService;
         private readonly ICommandResultReporter _commandResultReporter;
         private readonly Logger _logger;
@@ -25,6 +27,7 @@ namespace NzbDrone.Core.MediaFiles
         public DownloadedMovieCommandService(IDownloadedMovieImportService downloadedMovieImportService,
                                                 ITrackedDownloadService trackedDownloadService,
                                                 IDiskProvider diskProvider,
+                                                IHistoryService history,
                                                 ICompletedDownloadService completedDownloadService,
                                                 ICommandResultReporter commandResultReporter,
                                                 Logger logger)
@@ -32,6 +35,7 @@ namespace NzbDrone.Core.MediaFiles
             _downloadedMovieImportService = downloadedMovieImportService;
             _trackedDownloadService = trackedDownloadService;
             _diskProvider = diskProvider;
+            _history = history;
             _completedDownloadService = completedDownloadService;
             _commandResultReporter = commandResultReporter;
             _logger = logger;
@@ -51,6 +55,11 @@ namespace NzbDrone.Core.MediaFiles
 
                 if (trackedDownload != null)
                 {
+                    if (trackedDownload.RemoteMovie?.Movie == null)
+                    {
+                        throw new CommandFailedException("The original movie for this download is unavailable. Review it in Manual Import.");
+                    }
+
                     _logger.Debug("External directory scan request for known download {0}. [{1}]", message.DownloadClientId, message.Path);
 
                     var importResults = _downloadedMovieImportService.ProcessPath(message.Path, message.ImportMode, trackedDownload.RemoteMovie.Movie, trackedDownload.DownloadItem);
@@ -58,6 +67,12 @@ namespace NzbDrone.Core.MediaFiles
                     _completedDownloadService.VerifyImport(trackedDownload, importResults);
 
                     return importResults;
+                }
+
+                if (_trackedDownloadService.GetTrackedDownloads()?.Any(t => t.DownloadItem.DownloadId == message.DownloadClientId) == true ||
+                    _history.FindByDownloadId(message.DownloadClientId)?.Any(h => h.MovieVersionId.HasValue) == true)
+                {
+                    throw new CommandFailedException("The original client or movie version cannot be verified. Review this download in Manual Import.");
                 }
 
                 _logger.Warn("External directory scan request for unknown download {0}, attempting normal import. [{1}]", message.DownloadClientId, message.Path);

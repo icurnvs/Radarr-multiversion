@@ -28,6 +28,8 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Specifications
             }
 
             var grabbedHistory = _historyService.FindByDownloadId(downloadClientItem.DownloadId)
+                .ForDownloadClient(downloadClientItem.DownloadClientInfo?.Id)
+                .Where(h => h.MovieVersionId == downloadClientItem.MovieVersionId && h.MovieVersionRevision == downloadClientItem.MovieVersionRevision)
                 .Where(h => h.EventType == MovieHistoryEventType.Grabbed)
                 .ToList();
 

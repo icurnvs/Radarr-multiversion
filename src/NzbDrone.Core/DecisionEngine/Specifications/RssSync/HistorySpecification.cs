@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using NLog;
 using NzbDrone.Common.Extensions;
 using NzbDrone.Core.Configuration;
@@ -46,7 +47,9 @@ namespace NzbDrone.Core.DecisionEngine.Specifications.RssSync
             _logger.Debug("Performing history status check on report");
 
             _logger.Debug("Checking current status of movie [{0}] in history", subject.Movie.Id);
-            var mostRecent = _historyService.MostRecentForMovie(subject.Movie.Id);
+            var mostRecent = subject.MovieVersionId.HasValue
+                ? _historyService.GetByMovieId(subject.Movie.Id, null).Where(h => h.MovieVersionId == subject.MovieVersionId).MaxBy(h => h.Date)
+                : _historyService.MostRecentForMovie(subject.Movie.Id);
 
             if (mostRecent != null && mostRecent.EventType == MovieHistoryEventType.Grabbed)
             {

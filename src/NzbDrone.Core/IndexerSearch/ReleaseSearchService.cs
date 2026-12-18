@@ -6,6 +6,7 @@ using NLog;
 using NzbDrone.Common.Extensions;
 using NzbDrone.Common.Instrumentation.Extensions;
 using NzbDrone.Core.DecisionEngine;
+using NzbDrone.Core.Download;
 using NzbDrone.Core.Indexers;
 using NzbDrone.Core.IndexerSearch.Definitions;
 using NzbDrone.Core.Movies;
@@ -17,8 +18,8 @@ namespace NzbDrone.Core.IndexerSearch
 {
     public interface ISearchForReleases
     {
-        Task<List<DownloadDecision>> MovieSearch(int movieId, bool userInvokedSearch, bool interactiveSearch);
-        Task<List<DownloadDecision>> MovieSearch(Movie movie, bool userInvokedSearch, bool interactiveSearch);
+        Task<List<DownloadDecision>> MovieSearch(int movieId, bool userInvokedSearch, bool interactiveSearch, int? movieVersionId = null);
+        Task<List<DownloadDecision>> MovieSearch(Movie movie, bool userInvokedSearch, bool interactiveSearch, int? movieVersionId = null, IReadOnlySet<int> movieVersionIds = null);
     }
 
     public class ReleaseSearchService : ISearchForReleases
@@ -28,6 +29,7 @@ namespace NzbDrone.Core.IndexerSearch
         private readonly IMovieService _movieService;
         private readonly IMovieTranslationService _movieTranslationService;
         private readonly IQualityProfileService _qualityProfileService;
+        private readonly IMovieVersionService _versions;
         private readonly Logger _logger;
 
         public ReleaseSearchService(IIndexerFactory indexerFactory,
@@ -35,6 +37,7 @@ namespace NzbDrone.Core.IndexerSearch
                                 IMovieService movieService,
                                 IMovieTranslationService movieTranslationService,
                                 IQualityProfileService qualityProfileService,
+                                IMovieVersionService versions,
                                 Logger logger)
         {
             _indexerFactory = indexerFactory;
@@ -42,30 +45,39 @@ namespace NzbDrone.Core.IndexerSearch
             _movieService = movieService;
             _movieTranslationService = movieTranslationService;
             _qualityProfileService = qualityProfileService;
+            _versions = versions;
             _logger = logger;
         }
 
-        public async Task<List<DownloadDecision>> MovieSearch(int movieId, bool userInvokedSearch, bool interactiveSearch)
+        public async Task<List<DownloadDecision>> MovieSearch(int movieId, bool userInvokedSearch, bool interactiveSearch, int? movieVersionId = null)
         {
             var movie = _movieService.GetMovie(movieId);
-            movie.MovieMetadata.Value.Translations = _movieTranslationService.GetAllTranslationsForMovieMetadata(movie.MovieMetadataId);
-
-            return await MovieSearch(movie, userInvokedSearch, interactiveSearch);
+            return await MovieSearch(movie, userInvokedSearch, interactiveSearch, movieVersionId);
         }
 
-        public async Task<List<DownloadDecision>> MovieSearch(Movie movie, bool userInvokedSearch, bool interactiveSearch)
+        public async Task<List<DownloadDecision>> MovieSearch(Movie movie, bool userInvokedSearch, bool interactiveSearch, int? movieVersionId = null, IReadOnlySet<int> movieVersionIds = null)
         {
-            var downloadDecisions = new List<DownloadDecision>();
+            var targets = movie.Versions.Where(v =>
+                (!movieVersionId.HasValue || v.Id == movieVersionId) &&
+                (movieVersionIds == null || movieVersionIds.Contains(v.Id)) &&
+                (interactiveSearch || (v.Monitored && !v.NeedsReview))).ToList();
+            if ((movieVersionId.HasValue || movie.RequiresVersionSelection) && targets.Count == 0)
+            {
+                return new List<DownloadDecision>();
+            }
 
-            var searchSpec = Get<MovieSearchCriteria>(movie, userInvokedSearch, interactiveSearch);
+            var searchSpec = Get<MovieSearchCriteria>(movie, userInvokedSearch, interactiveSearch, targets);
+            searchSpec.MovieVersionId = movieVersionId;
+            var decisions = await Dispatch(indexer => indexer.Fetch(searchSpec), searchSpec, targets);
+            if (movieVersionIds != null)
+            {
+                decisions = decisions.Where(d => d.RemoteMovie.MovieVersionId is int id && movieVersionIds.Contains(id)).ToList();
+            }
 
-            var decisions = await Dispatch(indexer => indexer.Fetch(searchSpec), searchSpec);
-            downloadDecisions.AddRange(decisions);
-
-            return DeDupeDecisions(downloadDecisions);
+            return DeDupeDecisions(decisions);
         }
 
-        private TSpec Get<TSpec>(Movie movie, bool userInvokedSearch, bool interactiveSearch)
+        private TSpec Get<TSpec>(Movie movie, bool userInvokedSearch, bool interactiveSearch, List<MovieVersion> targets)
             where TSpec : SearchCriteriaBase, new()
         {
             var spec = new TSpec
@@ -75,8 +87,10 @@ namespace NzbDrone.Core.IndexerSearch
                 InteractiveSearch = interactiveSearch
             };
 
-            var wantedLanguages = _qualityProfileService.GetAcceptableLanguages(movie.QualityProfileId);
+            var wantedLanguages = targets.Select(v => v.QualityProfileId).DefaultIfEmpty(movie.QualityProfileId).Distinct()
+                .SelectMany(id => _qualityProfileService.GetAcceptableLanguages(id) ?? new List<Languages.Language>()).ToHashSet();
             var translations = _movieTranslationService.GetAllTranslationsForMovieMetadata(movie.MovieMetadataId);
+            movie.MovieMetadata.Value.Translations = translations;
 
             var queryTranslations = new List<string>
             {
@@ -95,7 +109,7 @@ namespace NzbDrone.Core.IndexerSearch
             return spec;
         }
 
-        private async Task<List<DownloadDecision>> Dispatch(Func<IIndexer, Task<IList<ReleaseInfo>>> searchAction, SearchCriteriaBase criteriaBase)
+        private async Task<List<DownloadDecision>> Dispatch(Func<IIndexer, Task<IList<ReleaseInfo>>> searchAction, SearchCriteriaBase criteriaBase, List<MovieVersion> targets)
         {
             var indexers = criteriaBase.InteractiveSearch ?
                 _indexerFactory.InteractiveSearchEnabled() :
@@ -122,6 +136,10 @@ namespace NzbDrone.Core.IndexerSearch
 
                 criteriaBase.Movie.LastSearchTime = lastSearchTime;
                 _movieService.UpdateLastSearchTime(criteriaBase.Movie);
+                if (criteriaBase.Movie.RequiresVersionSelection || criteriaBase.MovieVersionId.HasValue)
+                {
+                    _versions.MarkSearched(criteriaBase.Movie.Id, targets.Select(v => v.Id), lastSearchTime);
+                }
             }
 
             return _makeDownloadDecision.GetSearchDecision(reports, criteriaBase).ToList();
@@ -143,8 +161,13 @@ namespace NzbDrone.Core.IndexerSearch
 
         private List<DownloadDecision> DeDupeDecisions(List<DownloadDecision> decisions)
         {
-            // De-dupe reports by guid so duplicate results aren't returned. Pick the one with the least rejections and higher indexer priority.
-            return decisions.GroupBy(d => d.RemoteMovie.Release.Guid)
+            // An indexer GUID can have distinct previews for different versions.
+            return decisions.GroupBy(d =>
+                {
+                    var release = d.RemoteMovie.Release;
+                    var identity = string.IsNullOrWhiteSpace(release.Guid) ? ReleaseIdentity.Key(release) ?? release.Title : release.Guid;
+                    return (release.IndexerId, identity, d.RemoteMovie.MovieVersionId);
+                })
                 .Select(d => d.OrderBy(v => v.Rejections.Count()).ThenBy(v => v.RemoteMovie?.Release?.IndexerPriority ?? IndexerDefinition.DefaultPriority).First())
                 .ToList();
         }

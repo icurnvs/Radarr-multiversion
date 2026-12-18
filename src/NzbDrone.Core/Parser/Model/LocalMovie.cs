@@ -24,6 +24,8 @@ namespace NzbDrone.Core.Parser.Model
         public int? MovieVersionId { get; set; }
         public int? MovieVersionRevision { get; set; }
         public int? ExpectedMovieFileId { get; set; }
+        public bool AutomaticVersionImport { get; set; }
+        public int? MediaResolution { get; set; }
         public QualityProfile VersionProfile { get; set; }
         public MovieFile VersionFile { get; set; }
         public List<DeletedMovieFile> OldFiles { get; set; }

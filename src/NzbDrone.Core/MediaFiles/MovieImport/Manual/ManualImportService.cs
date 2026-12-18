@@ -23,8 +23,8 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
     public interface IManualImportService
     {
         List<ManualImportItem> GetMediaFiles(int movieId);
-        List<ManualImportItem> GetMediaFiles(string path, string downloadId, int? movieId, bool filterExistingFiles);
-        ManualImportItem ReprocessItem(string path, string downloadId, int movieId, string releaseGroup, QualityModel quality, List<Language> languages, int indexerFlags, int? movieVersionId = null, int? movieVersionRevision = null, int? expectedMovieFileId = null);
+        List<ManualImportItem> GetMediaFiles(string path, string downloadId, int? movieId, bool filterExistingFiles, int? downloadClientId = null);
+        ManualImportItem ReprocessItem(string path, string downloadId, int movieId, string releaseGroup, QualityModel quality, List<Language> languages, int indexerFlags, int? movieVersionId = null, int? movieVersionRevision = null, int? expectedMovieFileId = null, int? downloadClientId = null);
     }
 
     public class ManualImportService : IExecute<ManualImportCommand>, IManualImportService
@@ -107,12 +107,11 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
             return items;
         }
 
-        public List<ManualImportItem> GetMediaFiles(string path, string downloadId, int? movieId, bool filterExistingFiles)
+        public List<ManualImportItem> GetMediaFiles(string path, string downloadId, int? movieId, bool filterExistingFiles, int? downloadClientId = null)
         {
+            var trackedDownload = GetTrackedDownload(downloadId, downloadClientId);
             if (downloadId.IsNotNullOrWhiteSpace())
             {
-                var trackedDownload = _trackedDownloadService.Find(downloadId);
-
                 if (trackedDownload?.ImportItem == null)
                 {
                     return new List<ManualImportItem>();
@@ -129,13 +128,13 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
                 }
 
                 var rootFolder = Path.GetDirectoryName(path);
-                return new List<ManualImportItem> { ProcessFile(rootFolder, rootFolder, path, downloadId) };
+                return new List<ManualImportItem> { ProcessFile(rootFolder, rootFolder, path, trackedDownload) };
             }
 
-            return ProcessFolder(path, path, downloadId, movieId, filterExistingFiles);
+            return ProcessFolder(path, path, trackedDownload, movieId, filterExistingFiles);
         }
 
-        public ManualImportItem ReprocessItem(string path, string downloadId, int movieId, string releaseGroup, QualityModel quality, List<Language> languages, int indexerFlags, int? movieVersionId = null, int? movieVersionRevision = null, int? expectedMovieFileId = null)
+        public ManualImportItem ReprocessItem(string path, string downloadId, int movieId, string releaseGroup, QualityModel quality, List<Language> languages, int indexerFlags, int? movieVersionId = null, int? movieVersionRevision = null, int? expectedMovieFileId = null, int? downloadClientId = null)
         {
             var rootFolder = Path.GetDirectoryName(path);
             var movie = _movieService.GetMovie(movieId);
@@ -148,7 +147,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
                 _logger.Debug("Language couldn't be parsed from release, fallback to movie original language: {0}", movie.MovieMetadata.Value.OriginalLanguage.Name);
             }
 
-            var downloadClientItem = GetTrackedDownload(downloadId)?.DownloadItem;
+            var downloadClientItem = GetTrackedDownload(downloadId, downloadClientId)?.DownloadItem;
             var finalReleaseGroup = releaseGroup.IsNullOrWhiteSpace()
                 ? ReleaseGroupParser.ParseReleaseGroup(path)
                 : releaseGroup;
@@ -189,9 +188,9 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
             return MapItem(_importDecisionMaker.GetDecision(localMovie, downloadClientItem), rootFolder, downloadId, null);
         }
 
-        private List<ManualImportItem> ProcessFolder(string rootFolder, string baseFolder, string downloadId, int? movieId, bool filterExistingFiles)
+        private List<ManualImportItem> ProcessFolder(string rootFolder, string baseFolder, TrackedDownload trackedDownload, int? movieId, bool filterExistingFiles)
         {
-            DownloadClientItem downloadClientItem = null;
+            var downloadClientItem = trackedDownload?.DownloadItem;
             Movie movie = null;
 
             var directoryInfo = new DirectoryInfo(baseFolder);
@@ -212,16 +211,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
                 }
             }
 
-            if (downloadId.IsNotNullOrWhiteSpace())
-            {
-                var trackedDownload = _trackedDownloadService.Find(downloadId);
-                downloadClientItem = trackedDownload.DownloadItem;
-
-                if (movie == null)
-                {
-                    movie = trackedDownload.RemoteMovie?.Movie;
-                }
-            }
+            movie ??= trackedDownload?.RemoteMovie?.Movie;
 
             if (movie == null)
             {
@@ -235,13 +225,13 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
                 {
                     _logger.Warn("Unable to determine movie from folder name and found more than 100 files. Skipping parsing");
 
-                    return ProcessDownloadDirectory(rootFolder, files);
+                    return ProcessDownloadDirectory(rootFolder, files, downloadClientItem);
                 }
 
                 var subfolders = _diskScanService.FilterPaths(rootFolder, _diskProvider.GetDirectories(baseFolder));
 
-                var processedFiles = files.Select(file => ProcessFile(rootFolder, baseFolder, file, downloadId));
-                var processedFolders = subfolders.SelectMany(subfolder => ProcessFolder(rootFolder, subfolder, downloadId, null, filterExistingFiles));
+                var processedFiles = files.Select(file => ProcessFile(rootFolder, baseFolder, file, trackedDownload));
+                var processedFolders = subfolders.SelectMany(subfolder => ProcessFolder(rootFolder, subfolder, trackedDownload, null, filterExistingFiles));
 
                 return processedFiles.Concat(processedFolders).Where(i => i != null).ToList();
             }
@@ -250,14 +240,14 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
             var movieFiles = _diskScanService.FilterPaths(rootFolder, _diskScanService.GetVideoFiles(baseFolder).ToList());
             var decisions = _importDecisionMaker.GetImportDecisions(movieFiles, movie, downloadClientItem, folderInfo, SceneSource(movie, baseFolder), filterExistingFiles);
 
-            return decisions.Select(decision => MapItem(decision, rootFolder, downloadId, directoryInfo.Name)).ToList();
+            return decisions.Select(decision => MapItem(decision, rootFolder, downloadClientItem?.DownloadId, directoryInfo.Name)).ToList();
         }
 
-        private ManualImportItem ProcessFile(string rootFolder, string baseFolder, string file, string downloadId, Movie movie = null)
+        private ManualImportItem ProcessFile(string rootFolder, string baseFolder, string file, TrackedDownload trackedDownload, Movie movie = null)
         {
+            var downloadId = trackedDownload?.DownloadItem?.DownloadId;
             try
             {
-                var trackedDownload = GetTrackedDownload(downloadId);
                 var relativeFile = baseFolder.GetRelativePath(file);
 
                 if (movie == null)
@@ -288,6 +278,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
                 if (movie == null)
                 {
                     var localMovie = new LocalMovie();
+                    localMovie.DownloadItem = trackedDownload?.DownloadItem;
                     localMovie.Path = file;
                     localMovie.ReleaseGroup = ReleaseGroupParser.ParseReleaseGroup(file);
                     localMovie.Quality = QualityParser.ParseQuality(file);
@@ -316,6 +307,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
             return new ManualImportItem
             {
                 DownloadId = downloadId,
+                DownloadClientId = trackedDownload?.DownloadClient,
                 Path = file,
                 RelativePath = rootFolder.GetRelativePath(file),
                 Name = Path.GetFileNameWithoutExtension(file),
@@ -324,7 +316,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
             };
         }
 
-        private List<ManualImportItem> ProcessDownloadDirectory(string rootFolder, List<string> videoFiles)
+        private List<ManualImportItem> ProcessDownloadDirectory(string rootFolder, List<string> videoFiles, DownloadClientItem downloadClientItem)
         {
             var items = new List<ManualImportItem>();
 
@@ -332,12 +324,13 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
             {
                 var localMovie = new LocalMovie();
                 localMovie.Path = file;
+                localMovie.DownloadItem = downloadClientItem;
                 localMovie.Quality = new QualityModel(Quality.Unknown);
                 localMovie.Languages = new List<Language> { Language.Unknown };
                 localMovie.ReleaseGroup = ReleaseGroupParser.ParseReleaseGroup(file);
                 localMovie.Size = _diskProvider.GetFileSize(file);
 
-                items.Add(MapItem(new ImportDecision(localMovie), rootFolder, null, null));
+                items.Add(MapItem(new ImportDecision(localMovie), rootFolder, downloadClientItem?.DownloadId, null));
             }
 
             return items;
@@ -348,13 +341,13 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
             return !(movie.Path.PathEquals(folder) || movie.Path.IsParentPath(folder));
         }
 
-        private TrackedDownload GetTrackedDownload(string downloadId)
+        private TrackedDownload GetTrackedDownload(string downloadId, int? downloadClientId)
         {
             if (downloadId.IsNotNullOrWhiteSpace())
             {
-                var trackedDownload = _trackedDownloadService.Find(downloadId);
-
-                return trackedDownload;
+                return downloadClientId is > 0
+                    ? _trackedDownloadService.Find(downloadId, downloadClientId.Value)
+                    : _trackedDownloadService.Find(downloadId);
             }
 
             return null;
@@ -369,6 +362,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
             item.RelativePath = rootFolder.GetRelativePath(decision.LocalMovie.Path);
             item.Name = Path.GetFileNameWithoutExtension(decision.LocalMovie.Path);
             item.DownloadId = downloadId;
+            item.DownloadClientId = decision.LocalMovie.DownloadItem?.DownloadClientInfo?.Id;
             item.MovieVersionId = decision.LocalMovie.MovieVersionId;
             item.MovieVersionRevision = decision.LocalMovie.MovieVersionRevision;
             item.ExpectedMovieFileId = decision.LocalMovie.ExpectedMovieFileId;
@@ -398,7 +392,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
             item.Path = Path.Combine(movie.Path, movieFile.RelativePath);
             item.FolderName = folderName;
             item.RelativePath = movieFile.RelativePath;
-            item.Name = Path.GetFileNameWithoutExtension(movieFile.Path);
+            item.Name = Path.GetFileNameWithoutExtension(item.Path);
             item.Movie = movie;
             item.ReleaseGroup = movieFile.ReleaseGroup;
             item.Quality = movieFile.Quality;
@@ -408,9 +402,11 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
             item.Rejections = Enumerable.Empty<ImportRejection>();
             item.MovieFileId = movieFile.Id;
             item.MovieVersionId = movieFile.MovieVersionId;
-            item.MovieVersionRevision = movie.Versions.SingleOrDefault(v => v.Id == movieFile.MovieVersionId)?.Revision;
+            var version = movie.Versions.SingleOrDefault(v => v.Id == movieFile.MovieVersionId);
+            item.MovieVersionRevision = version?.Revision;
             item.ExpectedMovieFileId = movieFile.MovieVersionId.HasValue ? movieFile.Id : null;
             item.CustomFormats = _formatCalculator.ParseCustomFormat(movieFile, movie);
+            item.CustomFormatScore = (version?.QualityProfile ?? movie.QualityProfile)?.CalculateCustomFormatScore(item.CustomFormats) ?? 0;
 
             return item;
         }
@@ -473,7 +469,12 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
 
                 if (file.DownloadId.IsNotNullOrWhiteSpace())
                 {
-                    trackedDownload = _trackedDownloadService.Find(file.DownloadId);
+                    trackedDownload = GetTrackedDownload(file.DownloadId, file.DownloadClientId);
+                    if (trackedDownload == null && (file.MovieVersionId.HasValue || file.DownloadClientId.HasValue))
+                    {
+                        throw new CommandFailedException("This download is unavailable or ambiguous. Refresh your queue before importing.");
+                    }
+
                     localMovie.DownloadClientMovieInfo = trackedDownload?.RemoteMovie?.ParsedMovieInfo;
                     localMovie.DownloadItem = trackedDownload?.DownloadItem;
                 }
@@ -538,7 +539,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
 
             _logger.ProgressTrace("Manually imported {0} files", imported.Count);
 
-            foreach (var groupedTrackedDownload in importedTrackedDownload.GroupBy(i => i.TrackedDownload.DownloadItem.DownloadId).ToList())
+            foreach (var groupedTrackedDownload in importedTrackedDownload.GroupBy(i => (i.TrackedDownload.DownloadClient, i.TrackedDownload.DownloadItem.DownloadId)).ToList())
             {
                 var trackedDownload = groupedTrackedDownload.First().TrackedDownload;
                 if (groupedTrackedDownload.Any(i => i.ImportResult.Result != ImportResultType.Imported))

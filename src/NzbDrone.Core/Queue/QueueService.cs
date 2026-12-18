@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using NzbDrone.Common.Crypto;
 using NzbDrone.Core.Download.TrackedDownloads;
 using NzbDrone.Core.Languages;
@@ -15,6 +16,7 @@ namespace NzbDrone.Core.Queue
         List<Queue> GetQueue();
         Queue Find(int id);
         void Remove(int id);
+        void Remove(Queue expected);
     }
 
     public class QueueService : IQueueService, IHandle<TrackedDownloadRefreshedEvent>
@@ -39,7 +41,30 @@ namespace NzbDrone.Core.Queue
 
         public void Remove(int id)
         {
-            _queue.Remove(Find(id));
+            Remove(Find(id));
+        }
+
+        public void Remove(Queue expected)
+        {
+            // Readers may still be enumerating the previous queue. A client refresh can also
+            // replace a failed item with a new download that happens to have the same ID.
+            while (expected != null)
+            {
+                var current = Volatile.Read(ref _queue);
+                var index = current.FindIndex(item => ReferenceEquals(item, expected));
+                if (index < 0)
+                {
+                    return;
+                }
+
+                var remaining = new List<Queue>(current);
+                remaining.RemoveAt(index);
+                if (Interlocked.CompareExchange(ref _queue, remaining, current) == current)
+                {
+                    _eventAggregator.PublishEvent(new QueueUpdatedEvent());
+                    return;
+                }
+            }
         }
 
         private IEnumerable<Queue> MapQueue(TrackedDownload trackedDownload)
@@ -73,6 +98,7 @@ namespace NzbDrone.Core.Queue
                 DownloadId = trackedDownload.DownloadItem.DownloadId,
                 Protocol = trackedDownload.Protocol,
                 Movie = movie,
+                DownloadClientId = trackedDownload.DownloadClient,
                 DownloadClient = trackedDownload.DownloadItem.DownloadClientInfo.Name,
                 Indexer = trackedDownload.Indexer,
                 OutputPath = trackedDownload.DownloadItem.OutputPath.ToString(),

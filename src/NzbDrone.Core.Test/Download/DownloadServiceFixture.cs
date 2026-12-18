@@ -7,10 +7,13 @@ using FizzWare.NBuilder;
 using Moq;
 using NUnit.Framework;
 using NzbDrone.Common.Http;
+using NzbDrone.Core.DecisionEngine;
 using NzbDrone.Core.Download;
 using NzbDrone.Core.Download.Clients;
 using NzbDrone.Core.Exceptions;
+using NzbDrone.Core.History;
 using NzbDrone.Core.Indexers;
+using NzbDrone.Core.IndexerSearch.Definitions;
 using NzbDrone.Core.Movies;
 using NzbDrone.Core.Parser.Model;
 using NzbDrone.Core.Test.Framework;
@@ -43,7 +46,84 @@ namespace NzbDrone.Core.Test.Download
             _parseResult = Builder<RemoteMovie>.CreateNew()
                    .With(c => c.Movie = Builder<Movie>.CreateNew().Build())
                    .With(c => c.Release = releaseInfo)
+                   .With(c => c.MovieVersionId = null)
+                   .With(c => c.MovieVersionRevision = null)
                    .Build();
+        }
+
+        private MovieVersion GivenTarget()
+        {
+            var movie = _parseResult.Movie;
+            var target = new MovieVersion { Id = 31, MovieId = movie.Id, Revision = 2, Resolution = 1080, QualityProfileId = movie.QualityProfileId };
+            movie.Versions.Add(target);
+            movie.MovieFileId = 0;
+            _parseResult.ReleaseSource = ReleaseSourceType.UserInvokedSearch;
+            _parseResult.MovieVersionId = target.Id;
+            _parseResult.MovieVersionRevision = target.Revision;
+            _parseResult.DownloadAllowed = true;
+            Mocker.GetMock<IMovieService>().Setup(s => s.GetMovie(movie.Id)).Returns(movie);
+            Mocker.GetMock<IHistoryService>().Setup(s => s.GetByMovieId(movie.Id, null)).Returns(new List<MovieHistory>());
+            Mocker.GetMock<IMakeDownloadDecision>()
+                .Setup(s => s.GetSearchDecision(It.IsAny<List<ReleaseInfo>>(), It.Is<SearchCriteriaBase>(c => c.MovieVersionId == target.Id)))
+                .Returns(new List<DownloadDecision> { new DownloadDecision(_parseResult) });
+            return target;
+        }
+
+        [Test]
+        public async Task an_expired_rss_delay_rechecks_rss_rules_without_blocking_itself()
+        {
+            var client = WithUsenetClient();
+            GivenTarget();
+            _parseResult.ReleaseSource = ReleaseSourceType.Rss;
+            Mocker.GetMock<IMakeDownloadDecision>()
+                .Setup(s => s.GetRssDecision(It.IsAny<List<ReleaseInfo>>(), false))
+                .Returns(new List<DownloadDecision> { new DownloadDecision(_parseResult) });
+
+            await Subject.DownloadReport(_parseResult, null);
+            client.Verify(c => c.Download(_parseResult, It.IsAny<IIndexer>()), Times.Once());
+            Mocker.GetMock<IMakeDownloadDecision>().Verify(s => s.GetRssDecision(It.IsAny<List<ReleaseInfo>>(), false), Times.Once());
+        }
+
+        [Test]
+        public void stale_version_cannot_be_sent_to_the_client()
+        {
+            var client = WithUsenetClient();
+            GivenTarget().Revision++;
+            Assert.ThrowsAsync<NzbDroneClientException>(() => Subject.DownloadReport(_parseResult, null));
+            client.Verify(c => c.Download(It.IsAny<RemoteMovie>(), It.IsAny<IIndexer>()), Times.Never());
+        }
+
+        [Test]
+        public void recheck_cutoff_before_dispatch()
+        {
+            var client = WithUsenetClient();
+            GivenTarget();
+            _parseResult.DownloadAllowed = false;
+            Assert.ThrowsAsync<NzbDroneClientException>(() => Subject.DownloadReport(_parseResult, null));
+            client.Verify(c => c.Download(It.IsAny<RemoteMovie>(), It.IsAny<IIndexer>()), Times.Never());
+        }
+
+        [Test]
+        public async Task one_grab_at_a_time_and_failed_download_can_retry_before_queue_poll()
+        {
+            var client = WithUsenetClient();
+            var target = GivenTarget();
+            var completion = new TaskCompletionSource<string>();
+            client.Setup(c => c.Download(_parseResult, It.IsAny<IIndexer>())).Returns(completion.Task);
+            var first = Subject.DownloadReport(_parseResult, null);
+            Assert.ThrowsAsync<NzbDroneClientException>(() => Subject.DownloadReport(_parseResult, null));
+            completion.SetResult("job");
+            await first;
+
+            var history = new List<MovieHistory>
+            {
+                new MovieHistory { MovieVersionId = target.Id, DownloadId = "job", Date = DateTime.UtcNow, EventType = MovieHistoryEventType.Grabbed }
+            };
+            Mocker.GetMock<IHistoryService>().Setup(s => s.GetByMovieId(target.MovieId, null)).Returns(history);
+            Assert.ThrowsAsync<NzbDroneClientException>(() => Subject.DownloadReport(_parseResult, null));
+            history.Add(new MovieHistory { MovieVersionId = target.Id, DownloadId = "job", Date = DateTime.UtcNow, EventType = MovieHistoryEventType.DownloadFailed });
+            await Subject.DownloadReport(_parseResult, null);
+            client.Verify(c => c.Download(_parseResult, It.IsAny<IIndexer>()), Times.Exactly(2));
         }
 
         private Mock<IDownloadClient> WithUsenetClient()

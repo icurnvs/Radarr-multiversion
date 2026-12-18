@@ -3,12 +3,16 @@ using System.Linq;
 using FluentAssertions;
 using Moq;
 using NUnit.Framework;
+using NzbDrone.Core.CustomFormats;
 using NzbDrone.Core.DecisionEngine;
 using NzbDrone.Core.DecisionEngine.Specifications;
 using NzbDrone.Core.IndexerSearch.Definitions;
+using NzbDrone.Core.MediaFiles;
 using NzbDrone.Core.Movies;
 using NzbDrone.Core.Parser;
 using NzbDrone.Core.Parser.Model;
+using NzbDrone.Core.Profiles;
+using NzbDrone.Core.Profiles.Qualities;
 using NzbDrone.Core.Test.Framework;
 using NzbDrone.Test.Common;
 
@@ -65,7 +69,7 @@ namespace NzbDrone.Core.Test.DecisionEngineTests
 
         [TestCase(false)]
         [TestCase(true)]
-        public void should_require_manual_import_for_additional_versions_or_unassigned_files(bool unassigned)
+        public void should_reject_unresolved_versions_before_scoring(bool unassigned)
         {
             GivenSpecifications(_pass1);
             _remoteMovie.Movie.Versions.Add(new MovieVersion { Id = 1, IsDefault = true });
@@ -79,6 +83,60 @@ namespace NzbDrone.Core.Test.DecisionEngineTests
             result.Approved.Should().BeFalse();
             result.Rejections.Single().Reason.Should().Be(DownloadRejectionReason.MovieVersionRequired);
             _pass1.Verify(c => c.IsSatisfiedBy(It.IsAny<RemoteMovie>(), It.IsAny<ReleaseDecisionInformation>()), Times.Never());
+        }
+
+        [Test]
+        public void each_matching_version_uses_its_own_profile_and_file_in_the_same_batch()
+        {
+            GivenSpecifications(_pass1);
+            var format = new CustomFormat { Id = 1, Name = "Example" };
+            var movie = new Movie { Id = 12, Title = "Trolls", Monitored = true, MovieFileId = 50, QualityProfileId = 200 };
+            var files = new List<MovieFile>();
+            foreach (var id in new[] { 1, 2 })
+            {
+                var profile = new QualityProfile { Id = id };
+                profile.FormatItems.Add(new ProfileFormatItem { Format = format, Score = id == 1 ? 100 : -5 });
+                movie.Versions.Add(new MovieVersion
+                {
+                    Id = id,
+                    MovieId = movie.Id,
+                    Label = id == 1 ? "Cinema" : "Director",
+                    Cut = id == 1 ? "Theatrical" : "Director's Cut",
+                    Resolution = id == 1 ? 1080 : 2160,
+                    QualityProfileId = id,
+                    QualityProfile = profile,
+                    MovieFileId = 10 + id,
+                    Revision = 5
+                });
+                files.Add(new MovieFile { Id = 10 + id, MovieId = movie.Id, MovieVersionId = id });
+            }
+
+            Mocker.GetMock<IParsingService>()
+                .Setup(p => p.Map(It.IsAny<ParsedMovieInfo>(), It.IsAny<string>(), It.IsAny<int>(), It.IsAny<SearchCriteriaBase>()))
+                .Returns<ParsedMovieInfo, string, int, SearchCriteriaBase>((info, _, _, _) => new RemoteMovie { Movie = movie, ParsedMovieInfo = info });
+            Mocker.GetMock<IMediaFileService>().Setup(s => s.GetFilesByMovie(movie.Id)).Returns(files);
+            Mocker.GetMock<ICustomFormatCalculationService>()
+                .Setup(s => s.ParseCustomFormat(It.IsAny<RemoteMovie>(), It.IsAny<long>())).Returns(new List<CustomFormat> { format });
+
+            var reports = new List<ReleaseInfo>
+            {
+                new ReleaseInfo { Title = "Trolls.2016.Theatrical.1080p.BluRay.x264-GROUP" },
+                new ReleaseInfo { Title = "Trolls.2016.Directors.Cut.2160p.BluRay.x265-GROUP" }
+            };
+            var decisions = Subject.GetRssDecision(reports);
+            decisions.Should().OnlyContain(d => d.Approved);
+            decisions.Select(d => d.RemoteMovie.CustomFormatScore).Should().Equal(100, -5);
+            decisions.Select(d => d.RemoteMovie.Movie.MovieFile.Id).Should().Equal(11, 12);
+            decisions.Select(d => d.RemoteMovie.Movie.QualityProfileId).Should().Equal(1, 2);
+            files.Should().OnlyContain(f => f.Movie == null);
+            movie.MovieFileId.Should().Be(50);
+            movie.QualityProfileId.Should().Be(200);
+            Mocker.GetMock<IMediaFileService>().Verify(s => s.GetFilesByMovie(movie.Id), Times.Once());
+
+            var wrongCut = Subject.GetSearchDecision(reports, new MovieSearchCriteria { Movie = movie, MovieVersionId = 2 }).First();
+            wrongCut.Approved.Should().BeFalse();
+            wrongCut.RemoteMovie.DownloadAllowed.Should().BeFalse();
+            wrongCut.RemoteMovie.MovieVersionMatchReason.Should().Contain("Cinema").And.Contain("Director");
         }
 
         [Test]

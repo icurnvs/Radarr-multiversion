@@ -42,7 +42,31 @@ namespace NzbDrone.Core.Parser.Model
 
         // Used to track pending releases that are being reprocessed
         [JsonIgnore]
+        public int? PendingReleaseId { get; set; }
+
+        [JsonIgnore]
         public PendingReleaseReason? PendingReleaseReason { get; set; }
+
+        [JsonIgnore]
+        public int? PendingMovieId { get; set; }
+
+        [JsonIgnore]
+        public int? PendingMovieVersionId { get; set; }
+
+        [JsonIgnore]
+        public int? PendingMovieVersionRevision { get; set; }
+
+        internal ReleaseInfo ForPending(PendingRelease pending)
+        {
+            var copy = (ReleaseInfo)MemberwiseClone();
+            copy.Languages = new List<Language>(Languages ?? []);
+            copy.PendingReleaseId = pending.Id;
+            copy.PendingReleaseReason = pending.Reason;
+            copy.PendingMovieId = pending.MovieId;
+            copy.PendingMovieVersionId = pending.MovieVersionId;
+            copy.PendingMovieVersionRevision = pending.MovieVersionRevision;
+            return copy;
+        }
 
         public int Age
         {

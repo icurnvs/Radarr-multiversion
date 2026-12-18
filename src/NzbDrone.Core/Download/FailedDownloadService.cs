@@ -33,21 +33,12 @@ namespace NzbDrone.Core.Download
         {
             var history = _historyService.Get(historyId);
 
-            var downloadId = history.DownloadId;
-
-            if (downloadId.IsNullOrWhiteSpace())
-            {
-                PublishDownloadFailedEvent(history, "Manually marked as failed", skipRedownload: skipRedownload);
-
-                return;
-            }
-
-            PublishDownloadFailedEvent(history, "Manually marked as failed");
+            PublishDownloadFailedEvent(history, "Manually marked as failed", skipRedownload: skipRedownload);
         }
 
         public void MarkAsFailed(TrackedDownload trackedDownload, bool skipRedownload = false)
         {
-            var history = GetGrabbedHistory(trackedDownload.DownloadItem.DownloadId);
+            var history = GetGrabbedHistory(trackedDownload);
 
             if (history.Any())
             {
@@ -66,7 +57,7 @@ namespace NzbDrone.Core.Download
             if (trackedDownload.DownloadItem.IsEncrypted ||
                 trackedDownload.DownloadItem.Status == DownloadItemStatus.Failed)
             {
-                var grabbedItems = GetGrabbedHistory(trackedDownload.DownloadItem.DownloadId);
+                var grabbedItems = GetGrabbedHistory(trackedDownload);
 
                 if (grabbedItems.Empty())
                 {
@@ -85,7 +76,7 @@ namespace NzbDrone.Core.Download
                 return;
             }
 
-            var grabbedItems = GetGrabbedHistory(trackedDownload.DownloadItem.DownloadId);
+            var grabbedItems = GetGrabbedHistory(trackedDownload);
 
             if (grabbedItems.Empty())
             {
@@ -114,6 +105,10 @@ namespace NzbDrone.Core.Download
             var downloadFailedEvent = new DownloadFailedEvent
             {
                 MovieId = historyItem.MovieId,
+                MovieVersionId = historyItem.MovieVersionId,
+                MovieVersionRevision = historyItem.MovieVersionRevision,
+                MovieVersionLabel = historyItem.MovieVersionLabel,
+                DownloadClientId = trackedDownload?.DownloadClient ?? historyItem.GetDownloadClientId(),
                 Quality = historyItem.Quality,
                 SourceTitle = historyItem.SourceTitle,
                 DownloadClient = historyItem.Data.GetValueOrDefault(MovieHistory.DOWNLOAD_CLIENT),
@@ -129,11 +124,16 @@ namespace NzbDrone.Core.Download
             _eventAggregator.PublishEvent(downloadFailedEvent);
         }
 
-        private List<MovieHistory> GetGrabbedHistory(string downloadId)
+        private List<MovieHistory> GetGrabbedHistory(TrackedDownload trackedDownload)
         {
-            // Sort by date so items are always in the same order
-            return _historyService.Find(downloadId, MovieHistoryEventType.Grabbed)
+            var item = trackedDownload.DownloadItem;
+            return _historyService.Find(item.DownloadId, MovieHistoryEventType.Grabbed)
+                .ForDownloadClient(trackedDownload.DownloadClient)
                 .OrderByDescending(h => h.Date)
+                .ThenByDescending(h => h.Id)
+                .Take(1)
+                .Where(h => !h.GetDownloadClientId().HasValue || !item.GrabbedMovieId.HasValue ||
+                    (h.MovieId == item.GrabbedMovieId && h.MovieVersionId == item.MovieVersionId && h.MovieVersionRevision == item.MovieVersionRevision))
                 .ToList();
         }
     }

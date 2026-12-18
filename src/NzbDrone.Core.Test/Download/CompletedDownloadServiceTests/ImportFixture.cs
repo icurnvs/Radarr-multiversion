@@ -13,6 +13,7 @@ using NzbDrone.Core.Messaging.Events;
 using NzbDrone.Core.Movies;
 using NzbDrone.Core.Parser;
 using NzbDrone.Core.Parser.Model;
+using NzbDrone.Core.Profiles.Qualities;
 using NzbDrone.Core.Test.Framework;
 using NzbDrone.Test.Common;
 
@@ -27,6 +28,9 @@ namespace NzbDrone.Core.Test.Download
         public void Setup()
         {
             var completed = Builder<DownloadClientItem>.CreateNew()
+                                                    .With(h => h.MovieVersionId = null)
+                                                    .With(h => h.MovieVersionRevision = null)
+                                                    .With(h => h.GrabbedMovieId = null)
                                                     .With(h => h.Status = DownloadItemStatus.Completed)
                                                     .With(h => h.OutputPath = new OsPath(@"C:\DropFolder\MyDownload".AsOsAgnostic()))
                                                     .With(h => h.Title = "Drone.1998")
@@ -95,6 +99,75 @@ namespace NzbDrone.Core.Test.Download
             Mocker.GetMock<IParsingService>()
                   .Setup(s => s.GetMovie(It.IsAny<string>()))
                   .Returns(_trackedDownload.RemoteMovie.Movie);
+        }
+
+        [Test]
+        public void should_not_repeat_an_already_committed_import_when_the_version_revision_has_advanced()
+        {
+            var movie = GivenVersionGrab();
+            movie.Versions[1].Revision++;
+            Mocker.GetMock<ITrackedDownloadAlreadyImported>().Setup(s => s.IsImported(_trackedDownload, It.IsAny<List<MovieHistory>>())).Returns(true);
+
+            Subject.Import(_trackedDownload);
+
+            _trackedDownload.State.Should().Be(TrackedDownloadState.Imported);
+            Mocker.GetMock<IDownloadedMovieImportService>().VerifyNoOtherCalls();
+            Mocker.GetMock<IEventAggregator>().Verify(v => v.PublishEvent(It.IsAny<DownloadCompletedEvent>()), Times.Never());
+        }
+
+        [TestCase("deleted")]
+        [TestCase("changed")]
+        [TestCase("paused")]
+        [TestCase("missing")]
+        public void should_hold_missing_or_stale_version_grabs_without_using_the_default(string change)
+        {
+            var movie = GivenVersionGrab();
+            switch (change)
+            {
+                case "deleted":
+                    movie.Versions.RemoveAt(1);
+                    break;
+                case "changed":
+                    movie.Versions[1].Revision++;
+                    break;
+                case "paused":
+                    movie.Versions[1].Monitored = false;
+                    break;
+                case "missing":
+                    _trackedDownload.DownloadItem.MovieVersionId = null;
+                    _trackedDownload.DownloadItem.MovieVersionRevision = null;
+                    break;
+            }
+
+            Subject.Import(_trackedDownload);
+
+            AssertNotImported();
+            Mocker.GetMock<IDownloadedMovieImportService>().VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void should_not_mark_a_sibling_version_as_the_completed_download()
+        {
+            var movie = GivenVersionGrab();
+            var local = new LocalMovie { Movie = movie, MovieVersionId = 11, MovieVersionRevision = 2 };
+
+            Subject.VerifyImport(_trackedDownload, new List<ImportResult> { new ImportResult(new ImportDecision(local)) }).Should().BeFalse();
+
+            Mocker.GetMock<IEventAggregator>().Verify(v => v.PublishEvent(It.IsAny<DownloadCompletedEvent>()), Times.Never());
+        }
+
+        private Movie GivenVersionGrab()
+        {
+            var movie = _trackedDownload.RemoteMovie.Movie;
+            movie.Id = 12;
+            movie.Monitored = true;
+            movie.Versions.Add(new MovieVersion { Id = 11, MovieId = movie.Id, IsDefault = true, Revision = 2 });
+            movie.Versions.Add(new MovieVersion { Id = 13, MovieId = movie.Id, Revision = 2, Resolution = 2160, QualityProfile = new QualityProfile() });
+            _trackedDownload.DownloadItem.MovieVersionId = 13;
+            _trackedDownload.DownloadItem.MovieVersionRevision = 2;
+            _trackedDownload.DownloadItem.GrabbedMovieId = movie.Id;
+            Mocker.GetMock<IMovieService>().Setup(s => s.GetMovie(movie.Id)).Returns(movie);
+            return movie;
         }
 
         [Test]

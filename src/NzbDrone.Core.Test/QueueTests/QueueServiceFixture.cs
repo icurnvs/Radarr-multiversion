@@ -46,6 +46,20 @@ namespace NzbDrone.Core.Test.QueueTests
         }
 
         [Test]
+        public void removing_a_failed_item_preserves_readers_and_a_new_snapshot_for_the_same_client_id()
+        {
+            Subject.Handle(new TrackedDownloadRefreshedEvent(_trackedDownloads));
+            var original = Subject.GetQueue();
+            Subject.Remove(original.Single());
+            Subject.GetQueue().Should().BeEmpty();
+            original.Should().ContainSingle();
+
+            Subject.Handle(new TrackedDownloadRefreshedEvent(_trackedDownloads));
+            Subject.Remove(original.Single());
+            Subject.GetQueue().Should().ContainSingle().Which.Id.Should().Be(original.Single().Id);
+        }
+
+        [Test]
         public void queue_items_should_have_id()
         {
             Subject.Handle(new TrackedDownloadRefreshedEvent(_trackedDownloads));

@@ -54,6 +54,7 @@ namespace NzbDrone.Core.Test.DecisionEngineTests
                                    .Build();
 
             _remoteMovie = Builder<RemoteMovie>.CreateNew()
+                .With(r => r.MovieVersionId = null)
                 .With(r => r.Movie = _movie)
                 .With(r => r.ParsedMovieInfo = new ParsedMovieInfo { Quality = new QualityModel(Quality.DVD) })
                 .With(x => x.CustomFormats = new List<CustomFormat>())
@@ -84,6 +85,16 @@ namespace NzbDrone.Core.Test.DecisionEngineTests
                 .Returns(queue.ToList());
         }
 
+        [TestCase(17, false)]
+        [TestCase(18, true)]
+        public void managed_download_only_suppresses_its_own_version(int queuedId, bool accepted)
+        {
+            _remoteMovie.MovieVersionId = 17;
+            GivenQueue(new[] { new RemoteMovie { Movie = _movie, MovieVersionId = queuedId } });
+
+            Subject.IsSatisfiedBy(_remoteMovie, null).Accepted.Should().Be(accepted);
+        }
+
         [Test]
         public void should_return_true_when_queue_is_empty()
         {
@@ -95,6 +106,7 @@ namespace NzbDrone.Core.Test.DecisionEngineTests
         public void should_return_true_when_movie_doesnt_match()
         {
             var remoteMovie = Builder<RemoteMovie>.CreateNew()
+                .With(r => r.MovieVersionId = null)
                                                        .With(r => r.Movie = _otherMovie)
                                                        .Build();
 
@@ -108,6 +120,7 @@ namespace NzbDrone.Core.Test.DecisionEngineTests
             _movie.QualityProfile.Cutoff = Quality.Bluray1080p.Id;
 
             var remoteMovie = Builder<RemoteMovie>.CreateNew()
+                .With(r => r.MovieVersionId = null)
                 .With(r => r.Movie = _movie)
                 .With(r => r.ParsedMovieInfo = new ParsedMovieInfo
                 {
@@ -124,6 +137,7 @@ namespace NzbDrone.Core.Test.DecisionEngineTests
         public void should_return_false_when_qualities_are_the_same()
         {
             var remoteMovie = Builder<RemoteMovie>.CreateNew()
+                .With(r => r.MovieVersionId = null)
                                                       .With(r => r.Movie = _movie)
                                                       .With(r => r.ParsedMovieInfo = new ParsedMovieInfo
                                                       {
@@ -141,6 +155,7 @@ namespace NzbDrone.Core.Test.DecisionEngineTests
             _movie.QualityProfile.Cutoff = Quality.Bluray1080p.Id;
 
             var remoteMovie = Builder<RemoteMovie>.CreateNew()
+                .With(r => r.MovieVersionId = null)
                                                       .With(r => r.Movie = _movie)
                                                       .With(r => r.ParsedMovieInfo = new ParsedMovieInfo
                                                       {
@@ -158,6 +173,7 @@ namespace NzbDrone.Core.Test.DecisionEngineTests
             _movie.QualityProfile.Cutoff = _remoteMovie.ParsedMovieInfo.Quality.Quality.Id;
 
             var remoteMovie = Builder<RemoteMovie>.CreateNew()
+                .With(r => r.MovieVersionId = null)
                                                       .With(r => r.Movie = _movie)
                                                       .With(r => r.ParsedMovieInfo = new ParsedMovieInfo
                                                       {
@@ -177,6 +193,7 @@ namespace NzbDrone.Core.Test.DecisionEngineTests
             _movie.QualityProfile.UpgradeAllowed = false;
 
             var remoteMovie = Builder<RemoteMovie>.CreateNew()
+                .With(r => r.MovieVersionId = null)
                 .With(r => r.Movie = _movie)
                 .With(r => r.ParsedMovieInfo = new ParsedMovieInfo
                 {
@@ -194,6 +211,7 @@ namespace NzbDrone.Core.Test.DecisionEngineTests
             _movie.QualityProfile.Cutoff = Quality.Bluray1080p.Id;
 
             var remoteMovie = Builder<RemoteMovie>.CreateNew()
+                .With(r => r.MovieVersionId = null)
                 .With(r => r.Movie = _movie)
                 .With(r => r.ParsedMovieInfo = new ParsedMovieInfo
                 {
@@ -218,6 +236,7 @@ namespace NzbDrone.Core.Test.DecisionEngineTests
                 .Returns(ProperDownloadTypes.DoNotUpgrade);
 
             var remoteMovie = Builder<RemoteMovie>.CreateNew()
+                .With(r => r.MovieVersionId = null)
                 .With(r => r.Movie = _movie)
                 .With(r => r.ParsedMovieInfo = new ParsedMovieInfo
                 {

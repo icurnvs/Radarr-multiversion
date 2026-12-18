@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -9,8 +10,10 @@ using NzbDrone.Core.DecisionEngine;
 using NzbDrone.Core.Indexers;
 using NzbDrone.Core.IndexerSearch;
 using NzbDrone.Core.IndexerSearch.Definitions;
+using NzbDrone.Core.Languages;
 using NzbDrone.Core.Movies;
 using NzbDrone.Core.Movies.Translations;
+using NzbDrone.Core.Profiles.Qualities;
 using NzbDrone.Core.Test.Framework;
 
 namespace NzbDrone.Core.Test.IndexerSearchTests
@@ -57,6 +60,35 @@ namespace NzbDrone.Core.Test.IndexerSearchTests
                 .Returns(Task.FromResult<IList<Parser.Model.ReleaseInfo>>(new List<Parser.Model.ReleaseInfo>()));
 
             return result;
+        }
+
+        [Test]
+        public async Task search_once_with_the_languages_and_timestamps_of_the_eligible_versions()
+        {
+            var criteria = WatchForSearchCriteria();
+            _movie.Versions.Add(new MovieVersion { Id = 21, QualityProfileId = 50 });
+            _movie.Versions.Add(new MovieVersion { Id = 22, QualityProfileId = 51 });
+            _movie.Versions.Add(new MovieVersion { Id = 23, QualityProfileId = 52, Monitored = false });
+            Mocker.GetMock<IQualityProfileService>().Setup(s => s.GetAcceptableLanguages(50)).Returns(new List<Language> { Language.French });
+            Mocker.GetMock<IQualityProfileService>().Setup(s => s.GetAcceptableLanguages(51)).Returns(new List<Language> { Language.German });
+            Mocker.GetMock<IMovieTranslationService>().Setup(s => s.GetAllTranslationsForMovieMetadata(_movie.MovieMetadataId))
+                .Returns(new List<MovieTranslation>
+                {
+                    new MovieTranslation { Language = Language.French, Title = "Français" },
+                    new MovieTranslation { Language = Language.German, Title = "Deutsch" }
+                });
+
+            await Subject.MovieSearch(_movie, true, false);
+            criteria.Should().ContainSingle();
+            criteria[0].SceneTitles.Should().Contain(new[] { "Français", "Deutsch" });
+            Mocker.GetMock<IMovieVersionService>().Verify(s => s.MarkSearched(_movie.Id, It.Is<IEnumerable<int>>(ids => ids.SequenceEqual(new[] { 21, 22 })), It.IsAny<DateTime>()), Times.Once());
+
+            await Subject.MovieSearch(_movie, true, false, 22);
+            criteria.Count.Should().Be(2);
+            criteria[1].MovieVersionId.Should().Be(22);
+            criteria[1].SceneTitles.Should().Contain("Deutsch").And.NotContain("Français");
+            await Subject.MovieSearch(_movie, true, false, 23);
+            criteria.Count.Should().Be(2);
         }
 
         [Test]

@@ -15,6 +15,10 @@ namespace NzbDrone.Core.Download
         }
 
         public int MovieId { get; set; }
+        public int? MovieVersionId { get; set; }
+        public int? MovieVersionRevision { get; set; }
+        public string MovieVersionLabel { get; set; }
+        public int? DownloadClientId { get; set; }
         public QualityModel Quality { get; set; }
         public string SourceTitle { get; set; }
         public string DownloadClient { get; set; }

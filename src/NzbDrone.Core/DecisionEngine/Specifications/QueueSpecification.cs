@@ -38,7 +38,8 @@ namespace NzbDrone.Core.DecisionEngine.Specifications
         {
             var queue = _queueService.GetQueue();
             var matchingMovies = queue.Where(q => q.RemoteMovie?.Movie != null &&
-                                                   q.RemoteMovie.Movie.Id == subject.Movie.Id)
+                                                   q.RemoteMovie.Movie.Id == subject.Movie.Id &&
+                                                   q.RemoteMovie.MovieVersionId == subject.MovieVersionId)
                                        .ToList();
 
             foreach (var queueItem in matchingMovies)
@@ -52,6 +53,11 @@ namespace NzbDrone.Core.DecisionEngine.Specifications
                 if (queueItem.TrackedDownloadState == TrackedDownloadState.FailedPending)
                 {
                     continue;
+                }
+
+                if (subject.MovieVersionId.HasValue)
+                {
+                    return DownloadSpecDecision.Reject(DownloadRejectionReason.QueueHigherPreference, "This version is already queued.");
                 }
 
                 var queuedItemCustomFormats = _formatService.ParseCustomFormat(remoteMovie, (long)queueItem.Size);

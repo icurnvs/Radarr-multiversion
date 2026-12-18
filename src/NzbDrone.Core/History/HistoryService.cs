@@ -116,41 +116,37 @@ namespace NzbDrone.Core.History
             var movieId = trackedDownload.MovieInfo.Movie.Id;
             var movieHistory = _historyRepository.FindDownloadHistory(movieId, trackedDownload.ImportedMovie.Quality);
 
-            var processedDownloadId = movieHistory
-                .Where(c => c.EventType != MovieHistoryEventType.Grabbed && c.DownloadId != null)
-                .Select(c => c.DownloadId);
+            var clientId = trackedDownload.DownloadClientInfo?.Id;
+            var active = movieHistory
+                .Where(h => h.DownloadId.IsNotNullOrWhiteSpace())
+                .GroupBy(h => (ClientId: h.GetDownloadClientId(), h.DownloadId))
+                .Where(g => !clientId.HasValue || !g.Key.ClientId.HasValue || g.Key.ClientId == clientId)
+                .Select(g => g.OrderByDescending(h => h.Date).ThenByDescending(h => h.Id).First())
+                .Where(h => h.EventType == MovieHistoryEventType.Grabbed && !h.MovieVersionId.HasValue)
+                .Take(2)
+                .ToList();
 
-            var stillDownloading = movieHistory.Where(c => c.EventType == MovieHistoryEventType.Grabbed && !processedDownloadId.Contains(c.DownloadId)).ToList();
-
-            string downloadId = null;
-
-            if (stillDownloading.Any())
-            {
-                if (stillDownloading.Count != 1)
-                {
-                    return null;
-                }
-
-                downloadId = stillDownloading.Single().DownloadId;
-            }
-
-            return downloadId;
+            return active.Count == 1 ? active[0].DownloadId : null;
         }
 
         public void Handle(MovieGrabbedEvent message)
         {
             var history = new MovieHistory
             {
+                MovieVersionId = message.MovieVersionId,
+                MovieVersionRevision = message.MovieVersionRevision,
+                MovieVersionLabel = message.MovieVersionLabel,
                 EventType = MovieHistoryEventType.Grabbed,
                 Date = DateTime.UtcNow,
                 Quality = message.Movie.ParsedMovieInfo.Quality,
                 Languages = message.Movie.Languages,
-                SourceTitle = message.Movie.Release.Title,
+                SourceTitle = message.OriginalReleaseTitle,
                 DownloadId = message.DownloadId,
                 MovieId = message.Movie.Movie.Id
             };
 
             history.Data.Add("Indexer", message.Movie.Release.Indexer);
+            history.Data.Add(MovieHistory.DOWNLOAD_CLIENT_ID, message.DownloadClientId.ToString());
             history.Data.Add("NzbInfoUrl", message.Movie.Release.InfoUrl);
             history.Data.Add("ReleaseGroup", message.Movie.ParsedMovieInfo.ReleaseGroup);
             history.Data.Add("Age", message.Movie.Release.Age.ToString());
@@ -227,6 +223,7 @@ namespace NzbDrone.Core.History
             history.Data.Add("DroppedPath", message.MovieInfo.Path);
             history.Data.Add("ImportedPath", Path.Combine(movie.Path, message.ImportedMovie.RelativePath));
             history.Data.Add("DownloadClient", message.DownloadClientInfo?.Type);
+            history.Data.Add(MovieHistory.DOWNLOAD_CLIENT_ID, message.DownloadClientInfo?.Id.ToString());
             history.Data.Add("DownloadClientName", message.DownloadClientInfo?.Name);
             history.Data.Add("ReleaseGroup", message.MovieInfo.ReleaseGroup);
             history.Data.Add("CustomFormatScore", message.MovieInfo.CustomFormatScore.ToString());
@@ -298,6 +295,9 @@ namespace NzbDrone.Core.History
         {
             var history = new MovieHistory
             {
+                MovieVersionId = message.MovieVersionId,
+                MovieVersionRevision = message.MovieVersionRevision,
+                MovieVersionLabel = message.MovieVersionLabel,
                 EventType = MovieHistoryEventType.DownloadIgnored,
                 Date = DateTime.UtcNow,
                 Quality = message.Quality,
@@ -308,6 +308,7 @@ namespace NzbDrone.Core.History
             };
 
             history.Data.Add("DownloadClient", message.DownloadClientInfo.Type);
+            history.Data.Add(MovieHistory.DOWNLOAD_CLIENT_ID, message.DownloadClientInfo.Id.ToString());
             history.Data.Add("DownloadClientName", message.DownloadClientInfo.Name);
             history.Data.Add("Message", message.Message);
             history.Data.Add("ReleaseGroup", message.TrackedDownload?.RemoteMovie?.ParsedMovieInfo?.ReleaseGroup);
@@ -326,6 +327,9 @@ namespace NzbDrone.Core.History
         {
             var history = new MovieHistory
             {
+                MovieVersionId = message.MovieVersionId,
+                MovieVersionRevision = message.MovieVersionRevision,
+                MovieVersionLabel = message.MovieVersionLabel,
                 EventType = MovieHistoryEventType.DownloadFailed,
                 Date = DateTime.UtcNow,
                 Quality = message.Quality,
@@ -336,6 +340,7 @@ namespace NzbDrone.Core.History
             };
 
             history.Data.Add("DownloadClient", message.DownloadClient);
+            history.Data.Add(MovieHistory.DOWNLOAD_CLIENT_ID, message.DownloadClientId?.ToString());
             history.Data.Add("DownloadClientName", message.TrackedDownload?.DownloadItem.DownloadClientInfo.Name);
             history.Data.Add("Message", message.Message);
             history.Data.Add("ReleaseGroup", message.TrackedDownload?.RemoteMovie?.ParsedMovieInfo?.ReleaseGroup ?? message.Data.GetValueOrDefault(MovieHistory.RELEASE_GROUP));

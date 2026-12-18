@@ -30,7 +30,8 @@ namespace NzbDrone.Core.Test.Download.FailedDownloadServiceTests
                                                     .With(h => h.Title = "Drone.S01E01.HDTV")
                                                     .Build();
 
-            _grabHistory = Builder<MovieHistory>.CreateListOfSize(2).BuildList();
+            _grabHistory = Builder<MovieHistory>.CreateListOfSize(2)
+                .All().With(h => h.MovieVersionId = null).BuildList();
 
             var remoteMovie = new RemoteMovie
             {

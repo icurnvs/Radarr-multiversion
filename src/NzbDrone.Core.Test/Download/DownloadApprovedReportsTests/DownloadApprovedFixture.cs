@@ -72,6 +72,32 @@ namespace NzbDrone.Core.Test.Download.DownloadApprovedReportsTests
         }
 
         [Test]
+        public async Task deduplicate_downloads_across_versions_and_continue_to_later_candidates()
+        {
+            DownloadDecision Candidate(int movieId, int version, string guid, string hash = null)
+            {
+                var remote = GetRemoteMovie(new QualityModel(Quality.HDTV720p), GetMovie(movieId));
+                remote.MovieVersionId = version;
+                remote.Release = new TorrentInfo { IndexerId = 5, Guid = guid, InfoHash = hash };
+                return new DownloadDecision(remote);
+            }
+
+            var first = Candidate(1, 11, "one");
+            var second = Candidate(1, 12, "two", "ABC123");
+            var later = Candidate(2, 21, "three");
+            var result = await Subject.ProcessDecisions(new List<DownloadDecision>
+            {
+                first,
+                Candidate(1, 12, "one"),
+                second,
+                Candidate(1, 13, "another-guid", "abc123"),
+                Candidate(1, 11, "four"),
+                later
+            });
+            result.Grabbed.Should().Equal(first, second, later);
+        }
+
+        [Test]
         public async Task should_download_report_if_movie_was_not_already_downloaded()
         {
             var remoteMovie = GetRemoteMovie(new QualityModel(Quality.HDTV720p));

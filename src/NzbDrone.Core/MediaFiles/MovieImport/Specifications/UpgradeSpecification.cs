@@ -12,19 +12,27 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Specifications
     {
         private readonly IConfigService _configService;
         private readonly ICustomFormatCalculationService _formatService;
+        private readonly IVersionUpgradePolicy _versionUpgradePolicy;
         private readonly Logger _logger;
 
         public UpgradeSpecification(IConfigService configService,
                                     ICustomFormatCalculationService formatService,
+                                    IVersionUpgradePolicy versionUpgradePolicy,
                                     Logger logger)
         {
             _configService = configService;
             _formatService = formatService;
+            _versionUpgradePolicy = versionUpgradePolicy;
             _logger = logger;
         }
 
         public ImportSpecDecision IsSatisfiedBy(LocalMovie localMovie, DownloadClientItem downloadClientItem)
         {
+            if (localMovie.AutomaticVersionImport)
+            {
+                return _versionUpgradePolicy.Evaluate(localMovie);
+            }
+
             var downloadPropersAndRepacks = _configService.DownloadPropersAndRepacks;
             if (!localMovie.MovieVersionId.HasValue && localMovie.Movie.RequiresVersionSelection)
             {

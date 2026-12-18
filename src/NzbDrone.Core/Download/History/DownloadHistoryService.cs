@@ -10,9 +10,10 @@ namespace NzbDrone.Core.Download.History
 {
     public interface IDownloadHistoryService
     {
-        bool DownloadAlreadyImported(string downloadId);
-        DownloadHistory GetLatestDownloadHistoryItem(string downloadId);
+        bool DownloadAlreadyImported(string downloadId, int downloadClientId);
+        DownloadHistory GetLatestDownloadHistoryItem(string downloadId, int downloadClientId);
         DownloadHistory GetLatestGrab(string downloadId);
+        DownloadHistory GetLatestGrab(string downloadId, int downloadClientId);
     }
 
     public class DownloadHistoryService : IDownloadHistoryService,
@@ -32,9 +33,9 @@ namespace NzbDrone.Core.Download.History
             _historyService = historyService;
         }
 
-        public bool DownloadAlreadyImported(string downloadId)
+        public bool DownloadAlreadyImported(string downloadId, int downloadClientId)
         {
-            var events = _repository.FindByDownloadId(downloadId);
+            var events = _repository.FindByDownloadId(downloadId).Where(d => d.DownloadClientId == downloadClientId);
 
             // Events are ordered by date descending, if a grabbed event comes before an imported event then it was never imported
             // or grabbed again after importing and should be reprocessed.
@@ -54,41 +55,22 @@ namespace NzbDrone.Core.Download.History
             return false;
         }
 
-        public DownloadHistory GetLatestDownloadHistoryItem(string downloadId)
+        public DownloadHistory GetLatestDownloadHistoryItem(string downloadId, int downloadClientId)
         {
-            var events = _repository.FindByDownloadId(downloadId);
-
-            // Events are ordered by date descending. We'll return the most recent expected event.
-            foreach (var e in events)
-            {
-                if (e.EventType == DownloadHistoryEventType.DownloadIgnored)
-                {
-                    return e;
-                }
-
-                if (e.EventType == DownloadHistoryEventType.DownloadGrabbed)
-                {
-                    return e;
-                }
-
-                if (e.EventType == DownloadHistoryEventType.DownloadImported)
-                {
-                    return e;
-                }
-
-                if (e.EventType == DownloadHistoryEventType.DownloadFailed)
-                {
-                    return e;
-                }
-            }
-
-            return null;
+            return _repository.FindByDownloadId(downloadId)
+                .FirstOrDefault(d => d.DownloadClientId == downloadClientId && d.EventType != DownloadHistoryEventType.FileImported);
         }
 
         public DownloadHistory GetLatestGrab(string downloadId)
         {
             return _repository.FindByDownloadId(downloadId)
                               .FirstOrDefault(d => d.EventType == DownloadHistoryEventType.DownloadGrabbed);
+        }
+
+        public DownloadHistory GetLatestGrab(string downloadId, int downloadClientId)
+        {
+            return _repository.FindByDownloadId(downloadId)
+                .FirstOrDefault(d => d.DownloadClientId == downloadClientId && d.EventType == DownloadHistoryEventType.DownloadGrabbed);
         }
 
         public void Handle(MovieGrabbedEvent message)
@@ -103,8 +85,11 @@ namespace NzbDrone.Core.Download.History
             {
                 EventType = DownloadHistoryEventType.DownloadGrabbed,
                 MovieId = message.Movie.Movie.Id,
+                MovieVersionId = message.MovieVersionId,
+                MovieVersionRevision = message.MovieVersionRevision,
+                MovieVersionLabel = message.MovieVersionLabel,
                 DownloadId = message.DownloadId,
-                SourceTitle = message.Movie.Release.Title,
+                SourceTitle = message.OriginalReleaseTitle,
                 Date = DateTime.UtcNow,
                 Protocol = message.Movie.Release.DownloadProtocol,
                 IndexerId = message.Movie.Release.IndexerId,
@@ -136,7 +121,7 @@ namespace NzbDrone.Core.Download.History
                 downloadId = _historyService.FindDownloadId(message);
             }
 
-            if (downloadId.IsNullOrWhiteSpace())
+            if (downloadId.IsNullOrWhiteSpace() || message.DownloadClientInfo == null)
             {
                 return;
             }
@@ -170,8 +155,11 @@ namespace NzbDrone.Core.Download.History
             {
                 EventType = DownloadHistoryEventType.DownloadImported,
                 MovieId = message.MovieId,
+                MovieVersionId = downloadItem.MovieVersionId,
+                MovieVersionRevision = downloadItem.MovieVersionRevision,
+                MovieVersionLabel = downloadItem.MovieVersionLabel,
                 DownloadId = downloadItem.DownloadId,
-                SourceTitle = downloadItem.Title,
+                SourceTitle = downloadItem.OriginalReleaseTitle ?? downloadItem.Title,
                 Date = DateTime.UtcNow,
                 Protocol = message.TrackedDownload.Protocol,
                 DownloadClientId = message.TrackedDownload.DownloadClient
@@ -195,6 +183,9 @@ namespace NzbDrone.Core.Download.History
             {
                 EventType = DownloadHistoryEventType.DownloadFailed,
                 MovieId = message.MovieId,
+                MovieVersionId = message.MovieVersionId,
+                MovieVersionRevision = message.MovieVersionRevision,
+                MovieVersionLabel = message.MovieVersionLabel,
                 DownloadId = message.DownloadId,
                 SourceTitle = message.SourceTitle,
                 Date = DateTime.UtcNow,
@@ -214,6 +205,9 @@ namespace NzbDrone.Core.Download.History
             {
                 EventType = DownloadHistoryEventType.DownloadIgnored,
                 MovieId = message.MovieId,
+                MovieVersionId = message.MovieVersionId,
+                MovieVersionRevision = message.MovieVersionRevision,
+                MovieVersionLabel = message.MovieVersionLabel,
                 DownloadId = message.DownloadId,
                 SourceTitle = message.SourceTitle,
                 Date = DateTime.UtcNow,

@@ -16,6 +16,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
         public string ReleaseGroup { get; set; }
         public int IndexerFlags { get; set; }
         public string DownloadId { get; set; }
+        public int? DownloadClientId { get; set; }
         public int MovieId { get; set; }
         public int? MovieVersionId { get; set; }
         public int? MovieVersionRevision { get; set; }
@@ -28,7 +29,8 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
                 return false;
             }
 
-            return MovieId == other.MovieId && MovieVersionId == other.MovieVersionId &&
+            return MovieId == other.MovieId && MovieVersionId == other.MovieVersionId && DownloadClientId == other.DownloadClientId &&
+                   DownloadId == other.DownloadId &&
                    MovieVersionRevision == other.MovieVersionRevision && ExpectedMovieFileId == other.ExpectedMovieFileId &&
                    Path.PathEquals(other.Path);
         }
@@ -41,7 +43,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
         public override int GetHashCode()
         {
             var pathHash = Path == null ? 0 : PathEqualityComparer.Instance.GetHashCode(Path);
-            return HashCode.Combine(MovieId, MovieVersionId, MovieVersionRevision, ExpectedMovieFileId, pathHash);
+            return HashCode.Combine(MovieId, MovieVersionId, MovieVersionRevision, ExpectedMovieFileId, DownloadClientId, DownloadId, pathHash);
         }
     }
 }

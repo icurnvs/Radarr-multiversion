@@ -47,7 +47,12 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
 
             _movie.QualityProfile = _profile;
 
-            _release = Builder<ReleaseInfo>.CreateNew().Build();
+            _release = Builder<ReleaseInfo>.CreateNew()
+                .With(r => r.PendingReleaseId = null)
+                .With(r => r.PendingMovieId = null)
+                .With(r => r.PendingMovieVersionId = null)
+                .With(r => r.PendingMovieVersionRevision = null)
+                .Build();
 
             _parsedMovieInfo = Builder<ParsedMovieInfo>.CreateNew().Build();
             _parsedMovieInfo.Quality = new QualityModel(Quality.HDTV720p);
@@ -91,6 +96,8 @@ namespace NzbDrone.Core.Test.Download.Pending.PendingReleaseServiceTests
             var heldReleases = Builder<PendingRelease>.CreateListOfSize(1)
                                                    .All()
                                                    .With(h => h.MovieId = _movie.Id)
+                                                   .With(h => h.MovieVersionId = null)
+                                                   .With(h => h.MovieVersionRevision = null)
                                                    .With(h => h.Title = title)
                                                    .With(h => h.Release = release)
                                                    .With(h => h.ParsedMovieInfo = _parsedMovieInfo)

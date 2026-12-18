@@ -41,6 +41,11 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Aggregation.Aggregators
                     continue;
                 }
 
+                if (augmentedQuality.ResolutionConfidence == Confidence.MediaInfo && augmentedQuality.Resolution > 0)
+                {
+                    localMovie.MediaResolution = augmentedQuality.Resolution;
+                }
+
                 _logger.Trace("Considering Source {0} ({1}) Resolution {2} ({3}) Modifier {4} ({5}) Revision {6} from {7}", augmentedQuality.Source, augmentedQuality.SourceConfidence, augmentedQuality.Resolution, augmentedQuality.ResolutionConfidence, augmentedQuality.Modifier, augmentedQuality.ModifierConfidence, augmentedQuality.Revision, augmentQuality.Name);
 
                 if (source == QualitySource.UNKNOWN ||

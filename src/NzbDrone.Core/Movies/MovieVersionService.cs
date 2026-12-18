@@ -16,6 +16,7 @@ public interface IMovieVersionService
     List<MovieVersion> GetByMovie(int movieId);
     MovieVersion Get(int id);
     MovieVersion Add(MovieVersion version);
+    void MarkSearched(int movieId, IEnumerable<int> versionIds, DateTime searched);
     MovieVersion Update(MovieVersion version);
     void Delete(int id, int revision);
     MovieVersion AssignFile(int versionId, int movieFileId, int revision, int? sourceVersionId);
@@ -49,6 +50,18 @@ public class MovieVersionService : IMovieVersionService
             SELECT "MovieId" FROM "MovieVersions" WHERE "Id" = @id
             """,
             new { id }) ?? throw new ModelNotFoundException(typeof(MovieVersion), id);
+    }
+
+    public void MarkSearched(int movieId, IEnumerable<int> versionIds, DateTime searched)
+    {
+        using var connection = _database.OpenConnection();
+        using var transaction = connection.BeginTransaction();
+        connection.Execute("""
+            UPDATE "MovieVersions" SET "LastSearchTime" = @searched WHERE "MovieId" = @movieId AND "Id" = @id
+            """,
+            versionIds.Select(id => new { movieId, id, searched }),
+            transaction);
+        transaction.Commit();
     }
 
     public MovieVersion Add(MovieVersion version)
@@ -249,8 +262,8 @@ public class MovieVersionService : IMovieVersionService
 
     private static bool SameCriteria(MovieVersion a, MovieVersion b)
     {
-        return string.Equals(a.Cut, b.Cut, StringComparison.OrdinalIgnoreCase) &&
-               string.Equals(a.Presentation, b.Presentation, StringComparison.OrdinalIgnoreCase) &&
+        return MovieVersionMatcher.NormalizeCut(a.Cut) == MovieVersionMatcher.NormalizeCut(b.Cut) &&
+               MovieVersionMatcher.Normalize(a.Presentation) == MovieVersionMatcher.Normalize(b.Presentation) &&
                a.Remastered == b.Remastered && a.Resolution == b.Resolution;
     }
 

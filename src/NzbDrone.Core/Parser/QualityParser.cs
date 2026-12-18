@@ -60,7 +60,7 @@ namespace NzbDrone.Core.Parser
                                                             RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
         // Handle cases where no resolution is in the release name (assume if UHD then 4k) or resolution is non-standard
-        private static readonly Regex AlternativeResolutionRegex = new(@"\b(?<R2160p>UHD)\b|(?<R2160p>\[4K\])",
+        private static readonly Regex AlternativeResolutionRegex = new(@"\b(?<R2160p>UHD)\b|(?<R2160p>\b4K\b(?![ ._-]+(?:restoration|remaster)))",
                                                                 RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
         private static readonly Regex CodecRegex = new(@"\b(?:(?<x264>x264)|(?<h264>h264)|(?<xvidhd>XvidHD)|(?<xvid>X-?vid)|(?<divx>divx))\b",
@@ -666,7 +666,7 @@ namespace NzbDrone.Core.Parser
             return result;
         }
 
-        private static Resolution ParseResolution(string name)
+        internal static Resolution ParseResolution(string name)
         {
             var match = ResolutionRegex.Match(name);
             var alternativeMatch = AlternativeResolutionRegex.Match(name);

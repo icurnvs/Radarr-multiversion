@@ -43,6 +43,24 @@ namespace NzbDrone.Core.Movies
 
         public bool HasFile => MovieFileId > 0;
 
+        // A decision must never change the default file or profile on the library movie.
+        public Movie ForVersion(MovieVersion version, MovieFile file)
+        {
+            if (version.MovieId != Id || version.MovieFileId != file?.Id ||
+                (file != null && (file.MovieId != Id || file.MovieVersionId != version.Id)))
+            {
+                throw new InvalidOperationException("The version assignment changed. Refresh the movie and try again.");
+            }
+
+            var movie = (Movie)MemberwiseClone();
+            movie.QualityProfile = version.QualityProfile;
+            movie.QualityProfileId = version.QualityProfileId;
+            movie.MovieFileId = version.MovieFileId ?? 0;
+            movie.MovieFile = file?.ForDecision(movie);
+            movie.LastSearchTime = version.LastSearchTime;
+            return movie;
+        }
+
         // compatibility properties
         public string Title
         {

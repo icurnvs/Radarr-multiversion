@@ -28,6 +28,13 @@ namespace NzbDrone.Core.MediaFiles
         public Movie Movie { get; set; }
         public List<Language> Languages { get; set; }
 
+        internal MovieFile ForDecision(Movie movie)
+        {
+            var copy = (MovieFile)MemberwiseClone();
+            copy.Movie = movie;
+            return copy;
+        }
+
         public override string ToString()
         {
             return string.Format("[{0}] {1}", Id, RelativePath);

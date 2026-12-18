@@ -30,6 +30,7 @@ namespace NzbDrone.Core.MediaFiles
         private readonly IEventAggregator _eventAggregator;
         private readonly IBuildFileNames _filenameBuilder;
         private readonly IDiskProvider _diskProvider;
+        private readonly IVersionImportService _versionImport;
         private readonly Logger _logger;
 
         public RenameMovieFileService(IMovieService movieService,
@@ -38,6 +39,7 @@ namespace NzbDrone.Core.MediaFiles
                                       IEventAggregator eventAggregator,
                                       IBuildFileNames filenameBuilder,
                                       IDiskProvider diskProvider,
+                                      IVersionImportService versionImport,
                                       Logger logger)
         {
             _movieService = movieService;
@@ -46,6 +48,7 @@ namespace NzbDrone.Core.MediaFiles
             _eventAggregator = eventAggregator;
             _filenameBuilder = filenameBuilder;
             _diskProvider = diskProvider;
+            _versionImport = versionImport;
             _logger = logger;
         }
 
@@ -67,6 +70,11 @@ namespace NzbDrone.Core.MediaFiles
         {
             foreach (var file in files)
             {
+                if (movie.RequiresVersionSelection && !file.MovieVersionId.HasValue)
+                {
+                    continue;
+                }
+
                 var movieFilePath = Path.Combine(movie.Path, file.RelativePath);
 
                 var newName = _filenameBuilder.BuildFileName(movie, file);
@@ -87,6 +95,47 @@ namespace NzbDrone.Core.MediaFiles
         }
 
         private List<RenamedMovieFile> RenameFiles(List<MovieFile> movieFiles, Movie movie)
+        {
+            lock (MovieFileOperationLock.For(movie.Id))
+            {
+                movie = _movieService.GetMovie(movie.Id) ?? movie;
+                _versionImport.Recover(movie);
+                if (movie.Versions.Count > 0)
+                {
+                    movie = _movieService.GetMovie(movie.Id);
+                    var selectedIds = movieFiles.Select(f => f.Id).ToHashSet();
+                    movieFiles = _mediaFileService.GetFilesByMovie(movie.Id)
+                        .Where(f => selectedIds.Contains(f.Id) && f.MovieVersionId.HasValue).ToList();
+                    if (movie.RequiresVersionSelection)
+                    {
+                        ValidateDestinations(movie, movieFiles);
+                    }
+                }
+
+                return RenameSelected(movieFiles, movie);
+            }
+        }
+
+        private void ValidateDestinations(Movie movie, List<MovieFile> files)
+        {
+            var targets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var existing = _diskProvider.GetFiles(movie.Path, true).ToList();
+            foreach (var preview in GetPreviews(movie, files))
+            {
+                var source = Path.Combine(movie.Path, preview.ExistingPath);
+                var target = Path.Combine(movie.Path, preview.NewPath);
+                var stem = Path.ChangeExtension(target, null);
+                if (!movie.Path.IsParentPath(target) || !targets.Add(stem) ||
+                    existing.Any(path => !path.PathEquals(source) &&
+                        (path.StartsWith(stem + ".", StringComparison.OrdinalIgnoreCase) ||
+                         path.StartsWith(stem + "-", StringComparison.OrdinalIgnoreCase))))
+                {
+                    throw new IOException($"A movie file or extra already uses the destination for '{target}'.");
+                }
+            }
+        }
+
+        private List<RenamedMovieFile> RenameSelected(List<MovieFile> movieFiles, Movie movie)
         {
             var renamed = new List<RenamedMovieFile>();
 

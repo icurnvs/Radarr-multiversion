@@ -35,6 +35,12 @@ namespace NzbDrone.Core.Movies
         public MovieFile MovieFile { get; set; }
         public int MovieFileId { get; set; }
 
+        public List<MovieVersion> Versions { get; set; } = new();
+        public bool HasUnassignedFiles { get; internal set; }
+        public bool HasMultipleVersions => Versions.Count > 1;
+        public bool RequiresVersionSelection => HasMultipleVersions || HasUnassignedFiles ||
+            Versions.Any(v => v.HasCriteria || !v.Monitored || v.NeedsReview);
+
         public bool HasFile => MovieFileId > 0;
 
         // compatibility properties

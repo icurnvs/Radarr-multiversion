@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using FizzWare.NBuilder;
 using Moq;
@@ -8,7 +9,9 @@ using NzbDrone.Core.MediaFiles.Commands;
 using NzbDrone.Core.MediaFiles.Events;
 using NzbDrone.Core.Messaging.Events;
 using NzbDrone.Core.Movies;
+using NzbDrone.Core.Organizer;
 using NzbDrone.Core.Test.Framework;
+using NzbDrone.Test.Common;
 
 namespace NzbDrone.Core.Test.MediaFiles
 {
@@ -52,6 +55,30 @@ namespace NzbDrone.Core.Test.MediaFiles
         {
             Mocker.GetMock<IMoveMovieFiles>()
                   .Setup(s => s.MoveMovieFile(It.IsAny<MovieFile>(), _movie));
+        }
+
+        [Test]
+        public void abort_before_moving_any_file_if_version_names_collide()
+        {
+            GivenMovieFiles();
+            _movie.Path = @"C:\library\Movie".AsOsAgnostic();
+            foreach (var file in _movieFiles)
+            {
+                file.MovieVersionId = file.Id;
+                file.RelativePath = $"Film-{file.Id}.mkv";
+                _movie.Versions.Add(new MovieVersion { Id = file.Id });
+            }
+
+            Mocker.GetMock<IMediaFileService>().Setup(s => s.GetFilesByMovie(_movie.Id)).Returns(_movieFiles);
+            Mocker.GetMock<IBuildFileNames>()
+                .Setup(s => s.BuildFileName(_movie, It.IsAny<MovieFile>(), null, null))
+                .Returns("Movie");
+            Mocker.GetMock<IBuildFileNames>()
+                .Setup(s => s.BuildFilePath(_movie, "Movie", ".mkv"))
+                .Returns(Path.Combine(_movie.Path, "Movie.mkv"));
+
+            Assert.Throws<IOException>(() => Subject.Execute(new RenameFilesCommand(_movie.Id, _movieFiles.Select(f => f.Id).ToList())));
+            Mocker.GetMock<IMoveMovieFiles>().Verify(s => s.MoveMovieFile(It.IsAny<MovieFile>(), _movie), Times.Never());
         }
 
         [Test]

@@ -30,7 +30,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Aggregation.Aggregators
                 return localMovie;
             }
 
-            localMovie.SubtitleInfo = CleanSubtitleTitleInfo(localMovie.Movie.MovieFile, path, localMovie.FileNameBeforeRename);
+            localMovie.SubtitleInfo = CleanSubtitleTitleInfo(localMovie.VersionFile ?? localMovie.Movie.MovieFile, path, localMovie.FileNameBeforeRename);
 
             return localMovie;
         }

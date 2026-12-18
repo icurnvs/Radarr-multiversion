@@ -80,7 +80,8 @@ namespace NzbDrone.Core.Extras.Files
                 transferMode = _configService.CopyUsingHardlinks ? TransferMode.HardLinkOrCopy : TransferMode.Copy;
             }
 
-            _diskTransferService.TransferFile(path, newFileName, transferMode, true);
+            // An existing subtitle may belong to another copy or be user supplied.
+            _diskTransferService.TransferFile(path, newFileName, transferMode, !movie.RequiresVersionSelection);
 
             return new TExtraFile
             {

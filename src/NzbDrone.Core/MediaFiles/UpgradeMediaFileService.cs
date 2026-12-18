@@ -3,6 +3,7 @@ using NLog;
 using NzbDrone.Common.Disk;
 using NzbDrone.Common.Extensions;
 using NzbDrone.Core.MediaFiles.MovieImport;
+using NzbDrone.Core.Movies;
 using NzbDrone.Core.Parser.Model;
 
 namespace NzbDrone.Core.MediaFiles
@@ -16,18 +17,21 @@ namespace NzbDrone.Core.MediaFiles
     {
         private readonly IRecycleBinProvider _recycleBinProvider;
         private readonly IMediaFileService _mediaFileService;
+        private readonly IMovieRepository _movies;
         private readonly IMoveMovieFiles _movieFileMover;
         private readonly IDiskProvider _diskProvider;
         private readonly Logger _logger;
 
         public UpgradeMediaFileService(IRecycleBinProvider recycleBinProvider,
                                        IMediaFileService mediaFileService,
+                                       IMovieRepository movies,
                                        IMoveMovieFiles movieFileMover,
                                        IDiskProvider diskProvider,
                                        Logger logger)
         {
             _recycleBinProvider = recycleBinProvider;
             _mediaFileService = mediaFileService;
+            _movies = movies;
             _movieFileMover = movieFileMover;
             _diskProvider = diskProvider;
             _logger = logger;
@@ -35,6 +39,23 @@ namespace NzbDrone.Core.MediaFiles
 
         public MovieFileMoveResult UpgradeMovieFile(MovieFile movieFile, LocalMovie localMovie, bool copyOnly = false)
         {
+            if (localMovie.MovieVersionId.HasValue || localMovie.Movie.RequiresVersionSelection)
+            {
+                throw new IOException("Choose a version in Manual Import before replacing this file.");
+            }
+
+            // A movie can acquire additional versions after the download decision was made.
+            if (localMovie.Movie.Id > 0 || localMovie.Movie.Versions.Count > 0)
+            {
+                var current = _movies.Get(movieFile.MovieId);
+                if (current.RequiresVersionSelection || current.MovieFileId != localMovie.Movie.MovieFileId || localMovie.Movie.Versions.Count != 1 ||
+                    current.Versions.Count != 1 || current.Versions[0].Id != movieFile.MovieVersionId ||
+                    current.Versions[0].Revision != localMovie.Movie.Versions[0].Revision || !current.Path.PathEquals(localMovie.Movie.Path))
+                {
+                    throw new IOException("The movie or its version changed. Review the download in Manual Import.");
+                }
+            }
+
             _logger.Trace("Upgrading movie file.");
 
             var moveFileResult = new MovieFileMoveResult();

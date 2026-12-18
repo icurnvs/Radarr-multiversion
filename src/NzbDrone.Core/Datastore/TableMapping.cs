@@ -111,9 +111,15 @@ namespace NzbDrone.Core.Datastore
             Mapper.Entity<MovieHistory>("History").RegisterModel();
 
             Mapper.Entity<MovieFile>("MovieFiles").RegisterModel()
-                  .Ignore(f => f.Path);
+                  .Ignore(f => f.Path)
+                  .Ignore(f => f.MovieVersionId); // Only ownership transactions can change the association.
+
+            Mapper.Entity<MovieVersion>("MovieVersions").RegisterModel()
+                  .Ignore(v => v.MovieFileId)
+                  .Ignore(v => v.RelativePath);
 
             Mapper.Entity<Movie>("Movies").RegisterModel()
+                  .Ignore(s => s.HasUnassignedFiles)
                   .Ignore(s => s.RootFolderPath)
                   .Ignore(s => s.Title)
                   .Ignore(s => s.Year)

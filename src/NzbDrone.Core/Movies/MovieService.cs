@@ -55,6 +55,7 @@ namespace NzbDrone.Core.Movies
                                                IHandle<MovieFileDeletedEvent>
     {
         private readonly IMovieRepository _movieRepository;
+        private readonly IMovieVersionService _versions;
         private readonly IConfigService _configService;
         private readonly IEventAggregator _eventAggregator;
         private readonly IBuildMoviePaths _moviePathBuilder;
@@ -62,6 +63,7 @@ namespace NzbDrone.Core.Movies
         private readonly Logger _logger;
 
         public MovieService(IMovieRepository movieRepository,
+                            IMovieVersionService versions,
                             IEventAggregator eventAggregator,
                             IConfigService configService,
                             IBuildMoviePaths moviePathBuilder,
@@ -69,6 +71,7 @@ namespace NzbDrone.Core.Movies
                             Logger logger)
         {
             _movieRepository = movieRepository;
+            _versions = versions;
             _eventAggregator = eventAggregator;
             _configService = configService;
             _moviePathBuilder = moviePathBuilder;
@@ -286,7 +289,7 @@ namespace NzbDrone.Core.Movies
 
         public void UpdateLastSearchTime(Movie movie)
         {
-            _movieRepository.SetFields(movie, e => e.LastSearchTime);
+            _movieRepository.UpdateLastSearchTime(movie);
         }
 
         public bool MoviePathExists(string folder)
@@ -438,27 +441,28 @@ namespace NzbDrone.Core.Movies
 
         public void Handle(MovieFileAddedEvent message)
         {
+            // The repository already committed the assignment and compatibility projection.
+            var current = GetMovie(message.MovieFile.MovieId);
             var movie = message.MovieFile.Movie;
-            movie.MovieFileId = message.MovieFile.Id;
-            _movieRepository.Update(movie);
-
-            // _movieRepository.SetFileId(message.MovieFile.Id, message.MovieFile.Movie.Value.Id);
-            _logger.Info("Assigning file [{0}] to movie [{1}]", message.MovieFile.RelativePath, message.MovieFile.Movie);
+            movie.MovieFileId = current.MovieFileId;
+            movie.MovieFile = current.MovieFile;
+            movie.Versions = current.Versions;
+            movie.HasUnassignedFiles = current.HasUnassignedFiles;
         }
 
         public void Handle(MovieFileDeletedEvent message)
         {
-            foreach (var movie in GetMoviesByFileId(message.MovieFile.Id))
+            if (message.Reason == DeleteMediaFileReason.Upgrade || !_configService.AutoUnmonitorPreviouslyDownloadedMovies ||
+                message.MovieFile.MovieVersionId is not int versionId)
             {
-                _logger.Debug("Detaching movie {0} from file.", movie.Id);
-                movie.MovieFileId = 0;
+                return;
+            }
 
-                if (message.Reason != DeleteMediaFileReason.Upgrade && _configService.AutoUnmonitorPreviouslyDownloadedMovies)
-                {
-                    movie.Monitored = false;
-                }
-
-                UpdateMovie(movie);
+            var version = _versions.GetByMovie(message.MovieFile.MovieId).SingleOrDefault(v => v.Id == versionId);
+            if (version is { MovieFileId: null, Monitored: true })
+            {
+                version.Monitored = false;
+                _versions.Update(version);
             }
         }
     }

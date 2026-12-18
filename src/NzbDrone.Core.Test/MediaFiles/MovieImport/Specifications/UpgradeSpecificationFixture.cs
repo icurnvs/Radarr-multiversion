@@ -38,6 +38,21 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Specifications
         }
 
         [Test]
+        public void should_compare_only_with_the_selected_version()
+        {
+            _movie.MovieFileId = 1;
+            _movie.MovieFile = new MovieFile { Id = 1, MovieVersionId = 1, Quality = new QualityModel(Quality.Bluray2160p) };
+            _movie.Versions.Add(new MovieVersion { Id = 1, Resolution = 2160 });
+            _movie.Versions.Add(new MovieVersion { Id = 2, Resolution = 1080 });
+            _localMovie.Quality = new QualityModel(Quality.Bluray1080p);
+            _localMovie.MovieVersionId = 2;
+            _localMovie.VersionProfile = _movie.QualityProfile;
+            _localMovie.VersionFile = new MovieFile { Id = 2, MovieVersionId = 2, Quality = new QualityModel(Quality.WEBDL1080p) };
+
+            Subject.IsSatisfiedBy(_localMovie, null).Accepted.Should().BeTrue();
+        }
+
+        [Test]
         public void should_return_true_if_no_existing_episodeFile()
         {
             _localMovie.Movie.MovieFile = null;

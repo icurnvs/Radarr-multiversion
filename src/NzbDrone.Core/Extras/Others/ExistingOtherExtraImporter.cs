@@ -4,6 +4,7 @@ using System.Linq;
 using NLog;
 using NzbDrone.Common.Extensions;
 using NzbDrone.Core.Extras.Files;
+using NzbDrone.Core.MediaFiles;
 using NzbDrone.Core.Movies;
 using NzbDrone.Core.Parser;
 
@@ -13,15 +14,18 @@ namespace NzbDrone.Core.Extras.Others
     {
         private readonly IExtraFileService<OtherExtraFile> _otherExtraFileService;
         private readonly IParsingService _parsingService;
+        private readonly IMediaFileService _mediaFiles;
         private readonly Logger _logger;
 
         public ExistingOtherExtraImporter(IExtraFileService<OtherExtraFile> otherExtraFileService,
                                           IParsingService parsingService,
+                                          IMediaFileService mediaFiles,
                                           Logger logger)
             : base(otherExtraFileService)
         {
             _otherExtraFileService = otherExtraFileService;
             _parsingService = parsingService;
+            _mediaFiles = mediaFiles;
             _logger = logger;
         }
 
@@ -32,10 +36,17 @@ namespace NzbDrone.Core.Extras.Others
             _logger.Debug("Looking for existing extra files in {0}", movie.Path);
 
             var extraFiles = new List<OtherExtraFile>();
+            var owners = movie.RequiresVersionSelection ? _mediaFiles.GetFilesByMovie(movie.Id) : null;
             var filterResult = FilterAndClean(movie, filesOnDisk, importedFiles, fileNameBeforeRename is not null);
 
             foreach (var possibleExtraFile in filterResult.FilesOnDisk)
             {
+                var owner = owners == null ? movie.MovieFile : VersionSidecar.FindOwner(owners, movie.Path.GetRelativePath(possibleExtraFile));
+                if (owners != null && owner == null)
+                {
+                    continue;
+                }
+
                 var extension = Path.GetExtension(possibleExtraFile);
 
                 if (extension.IsNullOrWhiteSpace())
@@ -55,7 +66,7 @@ namespace NzbDrone.Core.Extras.Others
                 var extraFile = new OtherExtraFile
                 {
                     MovieId = movie.Id,
-                    MovieFileId = movie.MovieFileId,
+                    MovieFileId = owner?.Id ?? movie.MovieFileId,
                     RelativePath = movie.Path.GetRelativePath(possibleExtraFile),
                     Extension = extension
                 };

@@ -89,6 +89,17 @@ namespace NzbDrone.Core.Test.MediaFiles.DiskScanServiceTests
         }
 
         [Test]
+        public void should_not_prune_files_when_recovery_cannot_finish()
+        {
+            GivenMovieFolder();
+            _movie.Versions.Add(new MovieVersion { Id = 1, Label = "IMAX", Presentation = "IMAX" });
+            Mocker.GetMock<IVersionImportService>().Setup(s => s.Recover(_movie)).Throws<IOException>();
+            Assert.Throws<IOException>(() => Subject.Scan(_movie));
+            Mocker.GetMock<IMediaFileTableCleanupService>().Verify(
+                s => s.Clean(It.IsAny<Movie>(), It.IsAny<List<string>>()), Times.Never());
+        }
+
+        [Test]
         public void should_not_scan_if_movie_root_folder_does_not_exist()
         {
             Subject.Scan(_movie);

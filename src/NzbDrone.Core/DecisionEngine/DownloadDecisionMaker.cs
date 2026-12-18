@@ -164,6 +164,12 @@ namespace NzbDrone.Core.DecisionEngine
 
         private DownloadDecision GetDecisionForReport(RemoteMovie remoteMovie, ReleaseDecisionInformation information)
         {
+            if (remoteMovie.Movie?.RequiresVersionSelection == true)
+            {
+                return new DownloadDecision(remoteMovie, new DownloadRejection(DownloadRejectionReason.MovieVersionRequired,
+                    "This movie requires a version selection. Use Manual Import to choose the copy to keep."));
+            }
+
             var reasons = Array.Empty<DownloadRejection>();
 
             foreach (var specifications in _specifications.GroupBy(v => v.Priority).OrderBy(v => v.Key))

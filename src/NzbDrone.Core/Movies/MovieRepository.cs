@@ -22,6 +22,7 @@ namespace NzbDrone.Core.Movies
         List<Movie> MoviesBetweenDates(DateTime start, DateTime end, bool includeUnmonitored);
         PagingSpec<Movie> MoviesWithoutFiles(PagingSpec<Movie> pagingSpec);
         List<Movie> GetMoviesByFileId(int fileId);
+        void UpdateLastSearchTime(Movie movie);
         List<Movie> GetMoviesByCollectionTmdbId(int collectionId);
         PagingSpec<Movie> MoviesWhereCutoffUnmet(PagingSpec<Movie> pagingSpec, List<QualitiesBelowCutoff> qualitiesBelowCutoff);
         Movie FindByPath(string path);
@@ -48,17 +49,124 @@ namespace NzbDrone.Core.Movies
             _alternativeTitleRepository = alternativeTitleRepository;
         }
 
-        protected override IEnumerable<Movie> PagedQuery(SqlBuilder builder) =>
-            _database.QueryJoined<Movie, MovieMetadata>(builder, (movie, movieMetadata) =>
+        public override Movie Insert(Movie movie)
+        {
+            InsertMany(new[] { movie });
+            return movie;
+        }
+
+        public override void InsertMany(IList<Movie> movies)
+        {
+            using var connection = _database.OpenConnection();
+            using var transaction = connection.BeginTransaction();
+            foreach (var movie in movies)
+            {
+                if (movie.Id != 0)
+                {
+                    throw new InvalidOperationException("Cannot insert an existing movie.");
+                }
+
+                movie.MovieFileId = 0;
+                Insert(connection, transaction, movie);
+                MovieVersionStore.CreateDefault(connection, transaction, movie);
+            }
+
+            transaction.Commit();
+        }
+
+        public override Movie Update(Movie movie)
+        {
+            var profileChanged = movie.Versions.Any(v => v.IsDefault && v.QualityProfileId != movie.QualityProfileId);
+            UpdateMany(new[] { movie });
+            return profileChanged ? Get(movie.Id) : movie;
+        }
+
+        public void UpdateLastSearchTime(Movie movie)
+        {
+            using var connection = _database.OpenConnection();
+            using var transaction = connection.BeginTransaction();
+            connection.Execute("""
+                UPDATE "Movies" SET "LastSearchTime" = @LastSearchTime WHERE "Id" = @Id;
+                UPDATE "MovieVersions" SET "LastSearchTime" = @LastSearchTime
+                WHERE "MovieId" = @Id AND "IsDefault" AND NOT EXISTS (
+                    SELECT 1 FROM "MovieVersions" v WHERE v."MovieId" = @Id AND NOT v."IsDefault"
+                )
+                """,
+                new { movie.Id, movie.LastSearchTime },
+                transaction);
+            transaction.Commit();
+        }
+
+        public override void UpdateMany(IList<Movie> movies)
+        {
+            using var connection = _database.OpenConnection();
+            using var transaction = connection.BeginTransaction();
+            foreach (var movie in movies)
+            {
+                if (movie.Id == 0)
+                {
+                    throw new InvalidOperationException("Cannot update an unsaved movie.");
+                }
+
+                Update(connection, transaction, movie);
+
+                // Legacy edits change only the default version. A stale movie cannot reassign a file.
+                var originalDefault = movie.Versions.SingleOrDefault(v => v.IsDefault);
+                if (originalDefault?.QualityProfileId != movie.QualityProfileId)
+                {
+                    var updated = connection.Execute("""
+                        UPDATE "MovieVersions" SET "QualityProfileId" = @QualityProfileId, "Revision" = "Revision" + 1
+                        WHERE "MovieId" = @Id AND "IsDefault" AND "Id" = COALESCE(@defaultId, "Id")
+                        """,
+                        new { movie.Id, movie.QualityProfileId, defaultId = originalDefault?.Id },
+                        transaction);
+                    if (originalDefault != null && updated != 1)
+                    {
+                        throw new InvalidOperationException("The default version changed. Refresh and try again.");
+                    }
+                }
+
+                MovieVersionStore.RefreshProjection(connection, transaction, movie.Id);
+            }
+
+            transaction.Commit();
+        }
+
+        public override void Delete(int id) => DeleteMany(new[] { id });
+
+        public override void DeleteMany(IEnumerable<int> ids)
+        {
+            using var connection = _database.OpenConnection();
+            using var transaction = connection.BeginTransaction();
+            foreach (var id in ids.Distinct())
+            {
+                connection.Execute("""
+                    UPDATE "MovieFiles" SET "MovieVersionId" = NULL WHERE "MovieId" = @id;
+                    DELETE FROM "MovieVersions" WHERE "MovieId" = @id;
+                    DELETE FROM "Movies" WHERE "Id" = @id;
+                    """,
+                    new { id },
+                    transaction);
+            }
+
+            transaction.Commit();
+        }
+
+        protected override IEnumerable<Movie> PagedQuery(SqlBuilder builder)
+        {
+            var movies = _database.QueryJoined<Movie, MovieMetadata>(builder, (movie, movieMetadata) =>
             {
                 movie.MovieMetadata = movieMetadata;
                 return movie;
             });
 
+            return MovieVersionStore.Hydrate(_database, movies, _profileRepository);
+        }
+
         protected override SqlBuilder Builder() => new SqlBuilder(_database.DatabaseType)
             .Join<Movie, QualityProfile>((m, p) => m.QualityProfileId == p.Id)
             .Join<Movie, MovieMetadata>((m, p) => m.MovieMetadataId == p.Id)
-            .LeftJoin<Movie, MovieFile>((m, f) => m.Id == f.MovieId)
+            .LeftJoin<Movie, MovieFile>((m, f) => m.MovieFileId == f.Id)
             .LeftJoin<MovieMetadata, AlternativeTitle>((mm, t) => mm.Id == t.MovieMetadataId);
 
         private Movie Map(Dictionary<int, Movie> dict, Movie movie, MovieMetadata metadata, QualityProfile qualityProfile, MovieFile movieFile, AlternativeTitle altTitle = null, MovieTranslation translation = null)
@@ -93,7 +201,7 @@ namespace NzbDrone.Core.Movies
                 builder,
                 (movie, metadata, qualityProfile, file, altTitle) => Map(movieDictionary, movie, metadata, qualityProfile, file, altTitle));
 
-            return movieDictionary.Values.ToList();
+            return MovieVersionStore.Hydrate(_database, movieDictionary.Values, _profileRepository);
         }
 
         public override IEnumerable<Movie> All()
@@ -109,7 +217,7 @@ namespace NzbDrone.Core.Movies
                 .GroupBy(x => x.MovieMetadataId)
                 .ToDictionary(x => x.Key, y => y.ToList());
 
-            return _database.QueryJoined<Movie, MovieMetadata, MovieFile>(
+            var movies = _database.QueryJoined<Movie, MovieMetadata, MovieFile>(
                 builder,
                 (movie, metadata, file) =>
                 {
@@ -124,6 +232,8 @@ namespace NzbDrone.Core.Movies
 
                     return movie;
                 });
+
+            return MovieVersionStore.Hydrate(_database, movies, _profileRepository, qualityProfiles);
         }
 
         public bool MoviePathExists(string path)
@@ -141,7 +251,7 @@ namespace NzbDrone.Core.Movies
             results.AddRange(FindByAltTitles(distinct));
             results.AddRange(FindByTransTitles(distinct));
 
-            return results.DistinctBy(x => x.Id).ToList();
+            return MovieVersionStore.Hydrate(_database, results.DistinctBy(x => x.Id), _profileRepository);
         }
 
         // This is a bit of a hack, but if you try to combine / rationalise these then
@@ -153,7 +263,7 @@ namespace NzbDrone.Core.Movies
             var builder = new SqlBuilder(_database.DatabaseType)
                 .Join<Movie, QualityProfile>((m, p) => m.QualityProfileId == p.Id)
                 .Join<Movie, MovieMetadata>((m, p) => m.MovieMetadataId == p.Id)
-                .LeftJoin<Movie, MovieFile>((m, f) => m.Id == f.MovieId)
+                .LeftJoin<Movie, MovieFile>((m, f) => m.MovieFileId == f.Id)
                 .Where<MovieMetadata>(x => titles.Contains(x.CleanTitle) || titles.Contains(x.CleanOriginalTitle));
 
             _ = _database.QueryJoined<Movie, MovieMetadata, QualityProfile, MovieFile>(
@@ -171,7 +281,7 @@ namespace NzbDrone.Core.Movies
                 .Join<AlternativeTitle, MovieMetadata>((t, mm) => t.MovieMetadataId == mm.Id)
                 .Join<MovieMetadata, Movie>((mm, m) => mm.Id == m.MovieMetadataId)
                 .Join<Movie, QualityProfile>((m, p) => m.QualityProfileId == p.Id)
-                .LeftJoin<Movie, MovieFile>((m, f) => m.Id == f.MovieId)
+                .LeftJoin<Movie, MovieFile>((m, f) => m.MovieFileId == f.Id)
                 .Where<AlternativeTitle>(x => titles.Contains(x.CleanTitle));
 
             _ = _database.QueryJoined<AlternativeTitle, QualityProfile, Movie, MovieMetadata, MovieFile>(
@@ -193,7 +303,7 @@ namespace NzbDrone.Core.Movies
                 .Join<MovieTranslation, MovieMetadata>((t, mm) => t.MovieMetadataId == mm.Id)
                 .Join<MovieMetadata, Movie>((mm, m) => mm.Id == m.MovieMetadataId)
                 .Join<Movie, QualityProfile>((m, p) => m.QualityProfileId == p.Id)
-                .LeftJoin<Movie, MovieFile>((m, f) => m.Id == f.MovieId)
+                .LeftJoin<Movie, MovieFile>((m, f) => m.MovieFileId == f.Id)
                 .Where<MovieTranslation>(x => titles.Contains(x.CleanTitle));
 
             _ = _database.QueryJoined<MovieTranslation, QualityProfile, Movie, MovieMetadata, MovieFile>(
@@ -225,7 +335,10 @@ namespace NzbDrone.Core.Movies
 
         public List<Movie> GetMoviesByFileId(int fileId)
         {
-            return Query(x => x.MovieFileId == fileId);
+            return Query(Builder().Where("""
+                "Movies"."Id" IN (SELECT "MovieId" FROM "MovieFiles" WHERE "Id" = @fileId)
+                """,
+                new { fileId }));
         }
 
         public List<Movie> GetMoviesByCollectionTmdbId(int collectionId)

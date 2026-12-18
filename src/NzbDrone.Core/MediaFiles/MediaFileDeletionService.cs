@@ -29,6 +29,7 @@ namespace NzbDrone.Core.MediaFiles
         private readonly IMovieService _movieService;
         private readonly IConfigService _configService;
         private readonly IEventAggregator _eventAggregator;
+        private readonly IVersionImportService _versionImport;
         private readonly Logger _logger;
 
         public MediaFileDeletionService(IDiskProvider diskProvider,
@@ -37,6 +38,7 @@ namespace NzbDrone.Core.MediaFiles
                                         IMovieService movieService,
                                         IConfigService configService,
                                         IEventAggregator eventAggregator,
+                                        IVersionImportService versionImport,
                                         Logger logger)
         {
             _diskProvider = diskProvider;
@@ -45,10 +47,30 @@ namespace NzbDrone.Core.MediaFiles
             _movieService = movieService;
             _configService = configService;
             _eventAggregator = eventAggregator;
+            _versionImport = versionImport;
             _logger = logger;
         }
 
         public void DeleteMovieFile(Movie movie, MovieFile movieFile)
+        {
+            lock (MovieFileOperationLock.For(movie.Id))
+            {
+                _versionImport.Recover(movie);
+                if (movie.Versions.Count > 0 || movie.RequiresVersionSelection)
+                {
+                    var current = _mediaFileService.GetMovie(movieFile.Id);
+                    if (current == null || current.MovieId != movie.Id || current.MovieVersionId != movieFile.MovieVersionId ||
+                        current.RelativePath != movieFile.RelativePath || _movieService.GetMovie(movie.Id).Path != movie.Path)
+                    {
+                        throw new NzbDroneClientException(HttpStatusCode.Conflict, "The movie file changed. Refresh and try again.");
+                    }
+                }
+
+                DeleteSelectedFile(movie, movieFile);
+            }
+        }
+
+        private void DeleteSelectedFile(Movie movie, MovieFile movieFile)
         {
             var fullPath = Path.Combine(movie.Path, movieFile.RelativePath);
             var rootFolder = _diskProvider.GetParentFolder(movie.Path);

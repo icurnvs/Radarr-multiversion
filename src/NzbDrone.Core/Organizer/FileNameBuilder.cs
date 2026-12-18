@@ -110,9 +110,25 @@ namespace NzbDrone.Core.Organizer
                 namingConfig = _namingConfigService.GetConfig();
             }
 
+            var version = movie.Versions.SingleOrDefault(v => v.Id == movieFile.MovieVersionId);
+            var useVersion = version != null && movie.RequiresVersionSelection;
             if (!namingConfig.RenameMovies)
             {
-                return GetOriginalTitle(movieFile, false);
+                // Do not repeatedly append a label on subsequent renames.
+                if (!useVersion)
+                {
+                    return GetOriginalTitle(movieFile, false);
+                }
+
+                if (movieFile.Id > 0 && !movieFile.RelativePath.IsNullOrWhiteSpace())
+                {
+                    return Path.ChangeExtension(movieFile.RelativePath, null);
+                }
+
+                var original = GetOriginalTitle(movieFile, false);
+                var label = CleanFileName(version.Label, namingConfig);
+                var quality = _qualityDefinitionService.Get(movieFile.Quality.Quality).Title;
+                return $"{original} - {label} [{CleanFileName(quality, namingConfig)}]";
             }
 
             if (namingConfig.StandardMovieFormat.IsNullOrWhiteSpace())
@@ -121,6 +137,20 @@ namespace NzbDrone.Core.Organizer
             }
 
             var pattern = namingConfig.StandardMovieFormat;
+            if (useVersion)
+            {
+                var tokens = TitleRegex.Matches(pattern).Select(m => m.Groups["token"].Value)
+                    .ToHashSet(FileNameBuilderTokenEqualityComparer.Instance);
+                if (!tokens.Contains("Movie Version"))
+                {
+                    pattern += " - {Movie Version}";
+                }
+
+                if (!tokens.Contains("Quality Full") && !tokens.Contains("Quality Title"))
+                {
+                    pattern += " [{Quality Full}]";
+                }
+            }
 
             var tokenHandlers = new Dictionary<string, Func<TokenMatch, string>>(FileNameBuilderTokenEqualityComparer.Instance);
             var multipleTokens = TitleRegex.Matches(pattern).Count > 1;
@@ -134,6 +164,7 @@ namespace NzbDrone.Core.Organizer
             AddMediaInfoTokens(tokenHandlers, movieFile);
             AddMovieFileTokens(tokenHandlers, movieFile, multipleTokens);
             AddEditionTagsTokens(tokenHandlers, movieFile);
+            tokenHandlers["{Movie Version}"] = m => Truncate(version?.Label, m.CustomFormat);
             AddCustomFormats(tokenHandlers, movie, movieFile, customFormats);
 
             var splitPatterns = pattern.Split(new char[] { '\\', '/' }, StringSplitOptions.RemoveEmptyEntries);

@@ -29,6 +29,7 @@ namespace NzbDrone.Core.History
         List<MovieHistory> GetByMovieId(int movieId, MovieHistoryEventType? eventType);
         void UpdateMany(List<MovieHistory> toUpdate);
         string FindDownloadId(MovieFileImportedEvent trackedDownload);
+        MovieHistory CreateImportHistory(MovieFileImportedEvent message);
         List<MovieHistory> Since(DateTime date, MovieHistoryEventType? eventType);
     }
 
@@ -106,6 +107,12 @@ namespace NzbDrone.Core.History
         {
             _logger.Debug("Trying to find downloadId for {0} from history", trackedDownload.ImportedMovie.Path);
 
+            if (trackedDownload.MovieInfo.Movie.RequiresVersionSelection)
+            {
+                // A legacy grab has no target. Two cuts can have exactly the same quality.
+                return null;
+            }
+
             var movieId = trackedDownload.MovieInfo.Movie.Id;
             var movieHistory = _historyRepository.FindDownloadHistory(movieId, trackedDownload.ImportedMovie.Quality);
 
@@ -179,21 +186,28 @@ namespace NzbDrone.Core.History
 
         public void Handle(MovieFileImportedEvent message)
         {
-            if (!message.NewDownload)
+            if (message.NewDownload && !message.HistoryRecorded)
             {
-                return;
+                _historyRepository.Insert(CreateImportHistory(message));
             }
+        }
 
+        public MovieHistory CreateImportHistory(MovieFileImportedEvent message)
+        {
             var downloadId = message.DownloadId;
 
             if (downloadId.IsNullOrWhiteSpace())
             {
-                downloadId = FindDownloadId(message); // For now fuck off.
+                downloadId = FindDownloadId(message);
             }
 
             var movie = message.MovieInfo.Movie;
+            var version = movie.Versions.SingleOrDefault(v => v.Id == message.ImportedMovie.MovieVersionId);
             var history = new MovieHistory
             {
+                MovieVersionId = message.ImportedMovie.MovieVersionId,
+                MovieVersionRevision = version?.Revision,
+                MovieVersionLabel = version?.Label,
                 EventType = MovieHistoryEventType.DownloadFolderImported,
                 Date = DateTime.UtcNow,
                 Quality = message.MovieInfo.Quality,
@@ -202,6 +216,12 @@ namespace NzbDrone.Core.History
                 DownloadId = downloadId,
                 MovieId = movie.Id,
             };
+
+            if (history.MovieVersionId.HasValue)
+            {
+                history.Data.Add("movieVersionId", history.MovieVersionId.Value.ToString());
+                history.Data.Add("movieVersionLabel", history.MovieVersionLabel);
+            }
 
             history.Data.Add("FileId", message.ImportedMovie.Id.ToString());
             history.Data.Add("DroppedPath", message.MovieInfo.Path);
@@ -213,7 +233,7 @@ namespace NzbDrone.Core.History
             history.Data.Add("Size", message.MovieInfo.Size.ToString());
             history.Data.Add("IndexerFlags", message.ImportedMovie.IndexerFlags.ToString());
 
-            _historyRepository.Insert(history);
+            return history;
         }
 
         public void Handle(MovieFileDeletedEvent message)
@@ -226,6 +246,8 @@ namespace NzbDrone.Core.History
 
             var history = new MovieHistory
             {
+                MovieVersionId = message.MovieFile.MovieVersionId,
+                MovieVersionLabel = message.MovieFile.Movie?.Versions.Find(v => v.Id == message.MovieFile.MovieVersionId)?.Label,
                 EventType = MovieHistoryEventType.MovieFileDeleted,
                 Date = DateTime.UtcNow,
                 Quality = message.MovieFile.Quality,
@@ -251,6 +273,8 @@ namespace NzbDrone.Core.History
 
             var history = new MovieHistory
             {
+                MovieVersionId = message.MovieFile.MovieVersionId,
+                MovieVersionLabel = message.Movie.Versions.Find(v => v.Id == message.MovieFile.MovieVersionId)?.Label,
                 EventType = MovieHistoryEventType.MovieFileRenamed,
                 Date = DateTime.UtcNow,
                 Quality = message.MovieFile.Quality,

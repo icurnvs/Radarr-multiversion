@@ -104,16 +104,33 @@ namespace NzbDrone.Core.Extras.Files
         {
             var movieFile = message.MovieFile;
 
-            if (message.Reason == DeleteMediaFileReason.NoLinkedEpisodes)
+            lock (MovieFileOperationLock.For(movieFile.MovieId))
+            {
+                RemoveOwnedExtras(movieFile, message.Reason);
+            }
+        }
+
+        private void RemoveOwnedExtras(MovieFile movieFile, DeleteMediaFileReason reason)
+        {
+            if (reason is DeleteMediaFileReason.NoLinkedEpisodes or DeleteMediaFileReason.MissingFromDisk)
             {
                 _logger.Debug("Removing movie file from DB as part of cleanup routine, not deleting extra files from disk.");
             }
             else
             {
-                var movie = _movieService.GetMovie(message.MovieFile.MovieId);
+                var movie = _movieService.GetMovie(movieFile.MovieId);
 
+                var knownExtras = _repository.GetFilesByMovie(movieFile.MovieId);
                 foreach (var extra in _repository.GetFilesByMovieFile(movieFile.Id))
                 {
+                    if (movie.RequiresVersionSelection &&
+                        (!VersionSidecar.Matches(movieFile.RelativePath, extra.RelativePath) ||
+                         knownExtras.Any(e => e.MovieFileId != movieFile.Id && e.RelativePath.PathEquals(extra.RelativePath)) ||
+                         movie.Versions.Any(v => v.MovieFileId != movieFile.Id && VersionSidecar.Matches(v.RelativePath, extra.RelativePath))))
+                    {
+                        continue;
+                    }
+
                     var path = Path.Combine(movie.Path, extra.RelativePath);
 
                     if (_diskProvider.FileExists(path))

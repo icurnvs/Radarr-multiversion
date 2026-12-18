@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Data;
 using System.Linq;
 using NzbDrone.Core.Datastore;
 using NzbDrone.Core.Messaging.Events;
@@ -11,6 +12,7 @@ namespace NzbDrone.Core.History
 {
     public interface IHistoryRepository : IBasicRepository<MovieHistory>
     {
+        void InsertInTransaction(IDbConnection connection, IDbTransaction transaction, MovieHistory history);
         List<QualityModel> GetBestQualityInHistory(int movieId);
         MovieHistory MostRecentForMovie(int movieId);
         List<MovieHistory> FindByMovieId(int movieId);
@@ -28,6 +30,11 @@ namespace NzbDrone.Core.History
         public HistoryRepository(IMainDatabase database, IEventAggregator eventAggregator)
             : base(database, eventAggregator)
         {
+        }
+
+        public void InsertInTransaction(IDbConnection connection, IDbTransaction transaction, MovieHistory history)
+        {
+            Insert(connection, transaction, history);
         }
 
         public List<QualityModel> GetBestQualityInHistory(int movieId)

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using NLog;
 using NzbDrone.Common.Extensions;
@@ -38,9 +39,13 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Specifications
                 return ImportSpecDecision.Accept();
             }
 
-            var movieImportedHistory = _historyService.GetByMovieId(movie.Id, null);
+            var movieImportedHistory = _historyService.GetByMovieId(movie.Id, null)
+                .Where(h => !localMovie.MovieVersionId.HasValue || h.MovieVersionId == localMovie.MovieVersionId)
+                .ToList();
             var lastImported = movieImportedHistory.FirstOrDefault(h =>
                 h.DownloadId == downloadClientItem.DownloadId &&
+                (!localMovie.MovieVersionId.HasValue ||
+                 (h.Data?.GetValueOrDefault("droppedPath") ?? h.Data?.GetValueOrDefault("DroppedPath"))?.PathEquals(localMovie.Path) == true) &&
                 h.EventType == MovieHistoryEventType.DownloadFolderImported);
             var lastGrabbed = movieImportedHistory.FirstOrDefault(h =>
                 h.DownloadId == downloadClientItem.DownloadId && h.EventType == MovieHistoryEventType.Grabbed);

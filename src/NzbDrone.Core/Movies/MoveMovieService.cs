@@ -3,6 +3,7 @@ using NLog;
 using NzbDrone.Common.Disk;
 using NzbDrone.Common.Extensions;
 using NzbDrone.Common.Instrumentation.Extensions;
+using NzbDrone.Core.MediaFiles;
 using NzbDrone.Core.Messaging.Commands;
 using NzbDrone.Core.Messaging.Events;
 using NzbDrone.Core.Movies.Commands;
@@ -18,6 +19,7 @@ namespace NzbDrone.Core.Movies
         private readonly IDiskProvider _diskProvider;
         private readonly IDiskTransferService _diskTransferService;
         private readonly IEventAggregator _eventAggregator;
+        private readonly IVersionImportService _versionImport;
         private readonly Logger _logger;
 
         public MoveMovieService(IMovieService movieService,
@@ -25,6 +27,7 @@ namespace NzbDrone.Core.Movies
                                  IDiskProvider diskProvider,
                                  IDiskTransferService diskTransferService,
                                  IEventAggregator eventAggregator,
+                                 IVersionImportService versionImport,
                                  Logger logger)
         {
             _movieService = movieService;
@@ -32,6 +35,7 @@ namespace NzbDrone.Core.Movies
             _diskProvider = diskProvider;
             _diskTransferService = diskTransferService;
             _eventAggregator = eventAggregator;
+            _versionImport = versionImport;
             _logger = logger;
         }
 
@@ -66,8 +70,27 @@ namespace NzbDrone.Core.Movies
 
             try
             {
-                _diskProvider.CreateFolder(new DirectoryInfo(destinationPath).Parent.FullName);
-                _diskTransferService.TransferFolder(sourcePath, destinationPath, TransferMode.Move);
+                lock (MovieFileOperationLock.For(movie.Id))
+                {
+                    var configuredPath = movie.Path;
+                    try
+                    {
+                        movie.Path = sourcePath;
+                        _versionImport.Recover(movie);
+                    }
+                    finally
+                    {
+                        movie.Path = configuredPath;
+                    }
+
+                    if (movie.RequiresVersionSelection && _diskProvider.FolderExists(destinationPath) && !_diskProvider.FolderEmpty(destinationPath))
+                    {
+                        throw new IOException($"The destination folder '{destinationPath}' is not empty.");
+                    }
+
+                    _diskProvider.CreateFolder(new DirectoryInfo(destinationPath).Parent.FullName);
+                    _diskTransferService.TransferFolder(sourcePath, destinationPath, TransferMode.Move);
+                }
 
                 _logger.ProgressInfo("{0} moved successfully to {1}", movie.Title, destinationPath);
 

@@ -44,6 +44,42 @@ namespace NzbDrone.Core.Test.OrganizerTests.FileNameBuilderTests
                 .Returns(new List<CustomFormat>());
         }
 
+        [TestCase("{Movie Title}")]
+        [TestCase("{Movie Title} - {Movie Version} [{Quality Title}]")]
+        public void version_names_include_cut_and_observed_quality_once(string format)
+        {
+            _namingConfig.StandardMovieFormat = format;
+            var names = new List<string>();
+            foreach (var cut in new[] { "Theatrical", "Director" })
+            {
+                foreach (var quality in new[] { Quality.Bluray1080p, Quality.Bluray2160p })
+                {
+                    var id = _movie.Versions.Count + 1;
+                    _movie.Versions.Add(new MovieVersion { Id = id, Cut = cut, Resolution = quality.Resolution, Label = cut });
+                    _movieFile.MovieVersionId = id;
+                    _movieFile.Quality = new QualityModel(quality);
+                    names.Add(Subject.BuildFileName(_movie, _movieFile));
+                }
+            }
+
+            names.Should().Equal("Movie Title - Theatrical [Bluray-1080p]",
+                                 "Movie Title - Theatrical [Bluray-2160p]",
+                                 "Movie Title - Director [Bluray-1080p]",
+                                 "Movie Title - Director [Bluray-2160p]");
+        }
+
+        [Test]
+        public void preserve_existing_version_filename_when_renaming_is_disabled()
+        {
+            _namingConfig.RenameMovies = false;
+            _movie.Versions.Add(new MovieVersion { Id = 12, Cut = "Director", Label = "Director" });
+            _movieFile.MovieVersionId = 12;
+            _movieFile.Id = 42;
+            _movieFile.SceneName = "Original";
+            _movieFile.RelativePath = "Original - Director [Bluray-1080p].mkv";
+            Subject.BuildFileName(_movie, _movieFile).Should().Be("Original - Director [Bluray-1080p]");
+        }
+
         [Test]
         public void should_add_edition_tag()
         {

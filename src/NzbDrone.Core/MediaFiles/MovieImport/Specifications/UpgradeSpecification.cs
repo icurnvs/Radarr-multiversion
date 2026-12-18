@@ -26,20 +26,19 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Specifications
         public ImportSpecDecision IsSatisfiedBy(LocalMovie localMovie, DownloadClientItem downloadClientItem)
         {
             var downloadPropersAndRepacks = _configService.DownloadPropersAndRepacks;
-            var qualityProfile = localMovie.Movie.QualityProfile;
+            if (!localMovie.MovieVersionId.HasValue && localMovie.Movie.RequiresVersionSelection)
+            {
+                return localMovie.ExistingFile
+                    ? ImportSpecDecision.Accept()
+                    : ImportSpecDecision.Reject(ImportRejectionReason.MovieVersionRequired, "Choose a version for this movie in Manual Import.");
+            }
+
+            var qualityProfile = localMovie.VersionProfile ?? localMovie.Movie.QualityProfile;
             var qualityComparer = new QualityModelComparer(qualityProfile);
 
-            if (localMovie.Movie.MovieFileId > 0)
+            var movieFile = localMovie.MovieVersionId.HasValue ? localMovie.VersionFile : localMovie.Movie.MovieFile;
+            if (movieFile != null)
             {
-                var movieFile = localMovie.Movie.MovieFile;
-
-                if (movieFile == null)
-                {
-                    _logger.Trace("Unable to get movie file details from the DB. MovieId: {0} MovieFileId: {1}", localMovie.Movie.Id, localMovie.Movie.MovieFileId);
-
-                    return ImportSpecDecision.Accept();
-                }
-
                 var qualityCompare = qualityComparer.Compare(localMovie.Quality.Quality, movieFile.Quality.Quality);
 
                 if (qualityCompare < 0)

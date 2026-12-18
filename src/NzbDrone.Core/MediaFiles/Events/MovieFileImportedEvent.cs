@@ -9,6 +9,8 @@ namespace NzbDrone.Core.MediaFiles.Events
     {
         public LocalMovie MovieInfo { get; private set; }
         public MovieFile ImportedMovie { get; private set; }
+        public int? MovieVersionId => ImportedMovie.MovieVersionId;
+        public bool HistoryRecorded { get; init; }
         public List<DeletedMovieFile> OldFiles { get; private set; }
         public bool NewDownload { get; private set; }
         public DownloadClientItemClientInfo DownloadClientInfo { get; set; }

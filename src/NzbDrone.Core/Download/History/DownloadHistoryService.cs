@@ -141,8 +141,12 @@ namespace NzbDrone.Core.Download.History
                 return;
             }
 
+            var version = message.MovieInfo.Movie.Versions.SingleOrDefault(v => v.Id == message.ImportedMovie.MovieVersionId);
             var history = new DownloadHistory
             {
+                MovieVersionId = message.ImportedMovie.MovieVersionId,
+                MovieVersionRevision = version?.Revision,
+                MovieVersionLabel = version?.Label,
                 EventType = DownloadHistoryEventType.FileImported,
                 MovieId = message.ImportedMovie.MovieId,
                 DownloadId = downloadId,

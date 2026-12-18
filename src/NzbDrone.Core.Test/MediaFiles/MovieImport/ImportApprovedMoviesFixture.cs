@@ -115,6 +115,55 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport
         }
 
         [Test]
+        public void should_import_each_selected_version_once_in_a_single_batch()
+        {
+            var movie = _approvedDecisions[0].LocalMovie.Movie;
+            movie.Versions = Enumerable.Range(1, 4)
+                .Select(id => new MovieVersion { Id = id, MovieId = movie.Id, QualityProfileId = (id % 2) + 1, Revision = 1 })
+                .ToList();
+            var decisions = movie.Versions.Select(v => new ImportDecision(new LocalMovie
+            {
+                Movie = movie,
+                MovieVersionId = v.Id,
+                MovieVersionRevision = v.Revision,
+                ExpectedMovieFileId = 0,
+                Path = Path.Combine(movie.Path, v.Id + ".mkv"),
+                Quality = new QualityModel(Quality.Bluray1080p)
+            })).ToList();
+            decisions.Add(decisions[0]);
+            Mocker.GetMock<IVersionImportService>()
+                .Setup(s => s.Import(It.IsAny<MovieFile>(), It.IsAny<LocalMovie>(), It.IsAny<bool>()))
+                .Returns((MovieFile file, LocalMovie local, bool copy) => new MovieFileMoveResult { MovieFile = file });
+
+            var results = Subject.Import(decisions, true);
+
+            results.Where(r => r.Result == ImportResultType.Imported).Select(r => r.ImportDecision.LocalMovie.MovieVersionId)
+                .Should().BeEquivalentTo(new int?[] { 1, 2, 3, 4 });
+            Mocker.GetMock<IUpgradeMediaFiles>().VerifyNoOtherCalls();
+        }
+
+        [Test]
+        public void should_register_each_unmatched_scan_path_for_review_without_selecting_a_version()
+        {
+            GivenExistingFileOnDisk();
+            var movie = _approvedDecisions[0].LocalMovie.Movie;
+            movie.Versions = new List<MovieVersion>
+            {
+                new MovieVersion { Id = 1, IsDefault = true },
+                new MovieVersion { Id = 2 }
+            };
+            _approvedDecisions.Add(new ImportDecision(new LocalMovie
+            {
+                Movie = movie,
+                Path = Path.Combine(movie.Path, "Other.mkv"),
+                Quality = new QualityModel(Quality.Bluray1080p)
+            }));
+
+            Subject.Import(_approvedDecisions, false).Where(r => r.Result == ImportResultType.Imported).Should().HaveCount(2);
+            Mocker.GetMock<IMediaFileService>().Verify(m => m.Add(It.Is<MovieFile>(f => !f.MovieVersionId.HasValue)), Times.Exactly(2));
+        }
+
+        [Test]
         public void should_only_import_each_movie_once()
         {
             GivenExistingFileOnDisk();

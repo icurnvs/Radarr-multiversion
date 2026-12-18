@@ -46,6 +46,31 @@ namespace NzbDrone.Core.Test.MediaFiles.MovieImport.Specifications
                 .Returns(history);
         }
 
+        [TestCase(12, true, false)]
+        [TestCase(12, false, true)]
+        [TestCase(42, true, true)]
+        [TestCase(null, true, true)]
+        public void should_check_the_version_and_source_path_for_imported_downloads(int? previousVersion, bool samePath, bool accepted)
+        {
+            _localMovie.MovieVersionId = 12;
+            GivenHistory(new List<MovieHistory>
+            {
+                new MovieHistory
+                {
+                    MovieId = _movie.Id,
+                    MovieVersionId = previousVersion,
+                    EventType = MovieHistoryEventType.DownloadFolderImported,
+                    DownloadId = _downloadClientItem.DownloadId,
+                    Data = new Dictionary<string, string>
+                    {
+                        ["droppedPath"] = samePath ? _localMovie.Path : @"C:\Test\Unsorted\Other.mkv".AsOsAgnostic()
+                    }
+                }
+            });
+
+            Subject.IsSatisfiedBy(_localMovie, _downloadClientItem).Accepted.Should().Be(accepted);
+        }
+
         [Test]
         public void should_accepted_if_download_client_item_is_null()
         {

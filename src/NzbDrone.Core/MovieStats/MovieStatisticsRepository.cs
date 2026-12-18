@@ -39,10 +39,13 @@ namespace NzbDrone.Core.MovieStats
 
         private List<MovieStatistics> MapResults(List<MovieStatistics> moviesResult, List<MovieStatistics> filesResult)
         {
+            var files = filesResult.ToDictionary(f => f.MovieId);
             moviesResult.ForEach(e =>
             {
-                var file = filesResult.SingleOrDefault(f => f.MovieId == e.MovieId);
+                var file = files.GetValueOrDefault(e.MovieId);
 
+                e.MovieFileCount = file?.MovieFileCount ?? 0;
+                e.FulfilledVersionCount = file?.FulfilledVersionCount ?? 0;
                 e.SizeOnDisk = file?.SizeOnDisk ?? 0;
                 e.ReleaseGroupsString = file?.ReleaseGroupsString;
                 e.MovieFileQualitiesString = file?.MovieFileQualitiesString;
@@ -64,7 +67,7 @@ namespace NzbDrone.Core.MovieStats
         {
             return new SqlBuilder(_database.DatabaseType)
                 .Select(@"""Movies"".""Id"" AS MovieId,
-                        SUM(CASE WHEN ""MovieFileId"" > 0 THEN 1 ELSE 0 END) AS MovieFileCount")
+                        (SELECT COUNT(*) FROM ""MovieVersions"" v WHERE v.""MovieId"" = ""Movies"".""Id"") AS VersionCount")
                 .GroupBy<Movie>(x => x.Id);
         }
 
@@ -74,6 +77,10 @@ namespace NzbDrone.Core.MovieStats
             {
                 return new SqlBuilder(_database.DatabaseType)
                     .Select(@"""MovieId"",
+                            COUNT(*) AS MovieFileCount,
+                            COUNT(CASE WHEN EXISTS (
+                                SELECT 1 FROM ""MovieVersions"" v WHERE v.""Id"" = ""MovieFiles"".""MovieVersionId"" AND NOT v.""NeedsReview""
+                            ) THEN 1 END) AS FulfilledVersionCount,
                             SUM(COALESCE(""Size"", 0)) AS SizeOnDisk,
                             GROUP_CONCAT(""ReleaseGroup"", '|') AS ReleaseGroupsString,
                             GROUP_CONCAT(JSON_EXTRACT(""Quality"", '$.quality'), '|') AS MovieFileQualitiesString")
@@ -82,6 +89,10 @@ namespace NzbDrone.Core.MovieStats
 
             return new SqlBuilder(_database.DatabaseType)
                 .Select(@"""MovieId"",
+                        COUNT(*) AS MovieFileCount,
+                        COUNT(CASE WHEN EXISTS (
+                                SELECT 1 FROM ""MovieVersions"" v WHERE v.""Id"" = ""MovieFiles"".""MovieVersionId"" AND NOT v.""NeedsReview""
+                            ) THEN 1 END) AS FulfilledVersionCount,
                         SUM(COALESCE(""Size"", 0)) AS SizeOnDisk,
                         string_agg(DISTINCT ""ReleaseGroup"", '|') AS ReleaseGroupsString,
                         string_agg(DISTINCT ""Quality""::json->>'quality', '|') AS MovieFileQualitiesString")

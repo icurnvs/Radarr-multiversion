@@ -70,12 +70,22 @@ namespace NzbDrone.Core.Extras
 
             var sourceFolder = _diskProvider.GetParentFolder(localMovie.Path);
             var files = _diskProvider.GetFiles(sourceFolder, folderSearchOption);
+            var sourceVideos = localMovie.Movie.RequiresVersionSelection
+                ? files.Where(f => MediaFileExtensions.Extensions.Contains(Path.GetExtension(f)))
+                    .Append(localMovie.Path).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
+                : null;
             var managedFiles = _extraFileManagers.Select((i) => new List<string>()).ToArray();
 
             foreach (var file in files)
             {
                 var extension = Path.GetExtension(file);
                 var matchingExtension = wantedExtensions.FirstOrDefault(e => e.Equals(extension));
+
+                if (sourceVideos != null && (!VersionSidecar.Matches(localMovie.Path, file) ||
+                    sourceVideos.Count(video => VersionSidecar.Matches(video, file)) != 1))
+                {
+                    continue;
+                }
 
                 if (matchingExtension == null)
                 {

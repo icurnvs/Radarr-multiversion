@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using NzbDrone.Common;
 using NzbDrone.Common.Extensions;
 using NzbDrone.Core.Languages;
 using NzbDrone.Core.Qualities;
@@ -16,6 +17,9 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
         public int IndexerFlags { get; set; }
         public string DownloadId { get; set; }
         public int MovieId { get; set; }
+        public int? MovieVersionId { get; set; }
+        public int? MovieVersionRevision { get; set; }
+        public int? ExpectedMovieFileId { get; set; }
 
         public bool Equals(ManualImportFile other)
         {
@@ -24,27 +28,20 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
                 return false;
             }
 
-            return Path.PathEquals(other.Path);
+            return MovieId == other.MovieId && MovieVersionId == other.MovieVersionId &&
+                   MovieVersionRevision == other.MovieVersionRevision && ExpectedMovieFileId == other.ExpectedMovieFileId &&
+                   Path.PathEquals(other.Path);
         }
 
         public override bool Equals(object obj)
         {
-            if (obj == null)
-            {
-                return false;
-            }
-
-            if (obj.GetType() != GetType())
-            {
-                return false;
-            }
-
-            return Path.PathEquals(((ManualImportFile)obj).Path);
+            return obj is ManualImportFile file && Equals(file);
         }
 
         public override int GetHashCode()
         {
-            return Path != null ? Path.GetHashCode() : 0;
+            var pathHash = Path == null ? 0 : PathEqualityComparer.Instance.GetHashCode(Path);
+            return HashCode.Combine(MovieId, MovieVersionId, MovieVersionRevision, ExpectedMovieFileId, pathHash);
         }
     }
 }

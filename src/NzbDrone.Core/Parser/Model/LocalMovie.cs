@@ -7,6 +7,7 @@ using NzbDrone.Core.Languages;
 using NzbDrone.Core.MediaFiles;
 using NzbDrone.Core.MediaFiles.MediaInfo;
 using NzbDrone.Core.Movies;
+using NzbDrone.Core.Profiles.Qualities;
 using NzbDrone.Core.Qualities;
 
 namespace NzbDrone.Core.Parser.Model
@@ -20,6 +21,11 @@ namespace NzbDrone.Core.Parser.Model
         public DownloadClientItem DownloadItem { get; set; }
         public ParsedMovieInfo FolderMovieInfo { get; set; }
         public Movie Movie { get; set; }
+        public int? MovieVersionId { get; set; }
+        public int? MovieVersionRevision { get; set; }
+        public int? ExpectedMovieFileId { get; set; }
+        public QualityProfile VersionProfile { get; set; }
+        public MovieFile VersionFile { get; set; }
         public List<DeletedMovieFile> OldFiles { get; set; }
         public QualityModel Quality { get; set; }
         public List<Language> Languages { get; set; }
@@ -69,6 +75,7 @@ namespace NzbDrone.Core.Parser.Model
             {
                 DateAdded = DateTime.UtcNow,
                 MovieId = Movie.Id,
+                MovieVersionId = MovieVersionId,
                 Path = Path.CleanFilePath(),
                 Quality = Quality,
                 MediaInfo = MediaInfo,

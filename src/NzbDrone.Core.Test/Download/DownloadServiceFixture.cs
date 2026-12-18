@@ -71,6 +71,19 @@ namespace NzbDrone.Core.Test.Download
         }
 
         [Test]
+        public void cached_release_cannot_start_after_version_was_added()
+        {
+            var client = WithUsenetClient();
+            var changed = new Movie { Id = _parseResult.Movie.Id };
+            changed.Versions.Add(new MovieVersion { Id = 1, IsDefault = true });
+            changed.Versions.Add(new MovieVersion { Id = 2, Presentation = "IMAX" });
+            Mocker.GetMock<IMovieService>().Setup(s => s.GetMovie(changed.Id)).Returns(changed);
+
+            Assert.ThrowsAsync<NzbDroneClientException>(() => Subject.DownloadReport(_parseResult, null));
+            client.Verify(c => c.Download(It.IsAny<RemoteMovie>(), It.IsAny<IIndexer>()), Times.Never());
+        }
+
+        [Test]
         public async Task Download_report_should_publish_on_grab_event()
         {
             var mock = WithUsenetClient();

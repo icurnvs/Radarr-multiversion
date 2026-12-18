@@ -63,6 +63,24 @@ namespace NzbDrone.Core.Test.DecisionEngineTests
             Mocker.SetConstant<IEnumerable<IDownloadDecisionEngineSpecification>>(mocks.Select(c => c.Object));
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void should_require_manual_import_for_additional_versions_or_unassigned_files(bool unassigned)
+        {
+            GivenSpecifications(_pass1);
+            _remoteMovie.Movie.Versions.Add(new MovieVersion { Id = 1, IsDefault = true });
+            _remoteMovie.Movie.HasUnassignedFiles = unassigned;
+            if (!unassigned)
+            {
+                _remoteMovie.Movie.Versions.Add(new MovieVersion { Id = 2, Resolution = 2160 });
+            }
+
+            var result = Subject.GetRssDecision(_reports).Single();
+            result.Approved.Should().BeFalse();
+            result.Rejections.Single().Reason.Should().Be(DownloadRejectionReason.MovieVersionRequired);
+            _pass1.Verify(c => c.IsSatisfiedBy(It.IsAny<RemoteMovie>(), It.IsAny<ReleaseDecisionInformation>()), Times.Never());
+        }
+
         [Test]
         public void should_call_all_specifications()
         {

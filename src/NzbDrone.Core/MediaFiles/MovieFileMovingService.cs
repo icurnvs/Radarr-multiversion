@@ -20,6 +20,8 @@ namespace NzbDrone.Core.MediaFiles
         MovieFile MoveMovieFile(MovieFile movieFile, Movie movie);
         MovieFile MoveMovieFile(MovieFile movieFile, LocalMovie localMovie);
         MovieFile CopyMovieFile(MovieFile movieFile, LocalMovie localMovie);
+        void EnsureMovieFolder(MovieFile movieFile, Movie movie, string filePath);
+        void ApplyAttributes(MovieFile movieFile, Movie movie, string destinationFilePath);
     }
 
     public class MovieFileMovingService : IMoveMovieFiles
@@ -143,6 +145,12 @@ namespace NzbDrone.Core.MediaFiles
                 _diskTransferService.TransferFile(movieFilePath, destinationFilePath, mode);
             }
 
+            ApplyAttributes(movieFile, movie, destinationFilePath);
+            return movieFile;
+        }
+
+        public void ApplyAttributes(MovieFile movieFile, Movie movie, string destinationFilePath)
+        {
             _updateMovieFileService.ChangeFileDateForFile(movieFile, movie);
 
             try
@@ -155,8 +163,6 @@ namespace NzbDrone.Core.MediaFiles
             }
 
             _mediaFileAttributeService.SetFilePermissions(destinationFilePath);
-
-            return movieFile;
         }
 
         private void EnsureMovieFolder(MovieFile movieFile, LocalMovie localMovie, string filePath)
@@ -164,7 +170,7 @@ namespace NzbDrone.Core.MediaFiles
             EnsureMovieFolder(movieFile, localMovie.Movie, filePath);
         }
 
-        private void EnsureMovieFolder(MovieFile movieFile, Movie movie, string filePath)
+        public void EnsureMovieFolder(MovieFile movieFile, Movie movie, string filePath)
         {
             var movieFileFolder = Path.GetDirectoryName(filePath);
             var movieFolder = movie.Path;

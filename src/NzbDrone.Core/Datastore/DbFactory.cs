@@ -105,6 +105,11 @@ namespace NzbDrone.Core.Datastore
                 return conn;
             });
 
+            if (migrationContext.MigrationType == MigrationType.Main && !migrationContext.DesiredVersion.HasValue)
+            {
+                MovieVersionMigration.Apply(db, Logger);
+            }
+
             return db;
         }
 

@@ -24,7 +24,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
     {
         List<ManualImportItem> GetMediaFiles(int movieId);
         List<ManualImportItem> GetMediaFiles(string path, string downloadId, int? movieId, bool filterExistingFiles);
-        ManualImportItem ReprocessItem(string path, string downloadId, int movieId, string releaseGroup, QualityModel quality, List<Language> languages, int indexerFlags);
+        ManualImportItem ReprocessItem(string path, string downloadId, int movieId, string releaseGroup, QualityModel quality, List<Language> languages, int indexerFlags, int? movieVersionId = null, int? movieVersionRevision = null, int? expectedMovieFileId = null);
     }
 
     public class ManualImportService : IExecute<ManualImportCommand>, IManualImportService
@@ -39,6 +39,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
         private readonly ITrackedDownloadService _trackedDownloadService;
         private readonly IDownloadedMovieImportService _downloadedMovieImportService;
         private readonly IMediaFileService _mediaFileService;
+        private readonly IVersionImportService _versionImports;
         private readonly ILocalMovieCustomFormatCalculationService _localMovieFormatCalculator;
         private readonly ICustomFormatCalculationService _formatCalculator;
         private readonly IEventAggregator _eventAggregator;
@@ -54,6 +55,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
                                    ITrackedDownloadService trackedDownloadService,
                                    IDownloadedMovieImportService downloadedMovieImportService,
                                    IMediaFileService mediaFileService,
+                                   IVersionImportService versionImports,
                                    ILocalMovieCustomFormatCalculationService localMovieFormatCalculator,
                                    ICustomFormatCalculationService formatCalculator,
                                    IEventAggregator eventAggregator,
@@ -69,6 +71,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
             _trackedDownloadService = trackedDownloadService;
             _downloadedMovieImportService = downloadedMovieImportService;
             _mediaFileService = mediaFileService;
+            _versionImports = versionImports;
             _localMovieFormatCalculator = localMovieFormatCalculator;
             _formatCalculator = formatCalculator;
             _eventAggregator = eventAggregator;
@@ -132,7 +135,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
             return ProcessFolder(path, path, downloadId, movieId, filterExistingFiles);
         }
 
-        public ManualImportItem ReprocessItem(string path, string downloadId, int movieId, string releaseGroup, QualityModel quality, List<Language> languages, int indexerFlags)
+        public ManualImportItem ReprocessItem(string path, string downloadId, int movieId, string releaseGroup, QualityModel quality, List<Language> languages, int indexerFlags, int? movieVersionId = null, int? movieVersionRevision = null, int? expectedMovieFileId = null)
         {
             var rootFolder = Path.GetDirectoryName(path);
             var movie = _movieService.GetMovie(movieId);
@@ -168,6 +171,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
             localMovie.Languages = finalLanguages;
             localMovie.Quality = finalQuality;
             localMovie.IndexerFlags = (IndexerFlags)indexerFlags;
+            SelectVersion(localMovie, movieVersionId, movieVersionRevision, expectedMovieFileId);
 
             _localMovieFormatCalculator.UpdateMovieCustomFormats(localMovie);
 
@@ -180,6 +184,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
             localMovie.Quality = finalQuality;
             localMovie.Languages = finalLanguages;
             localMovie.IndexerFlags = (IndexerFlags)indexerFlags;
+            _localMovieFormatCalculator.UpdateMovieCustomFormats(localMovie);
 
             return MapItem(_importDecisionMaker.GetDecision(localMovie, downloadClientItem), rootFolder, downloadId, null);
         }
@@ -364,6 +369,9 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
             item.RelativePath = rootFolder.GetRelativePath(decision.LocalMovie.Path);
             item.Name = Path.GetFileNameWithoutExtension(decision.LocalMovie.Path);
             item.DownloadId = downloadId;
+            item.MovieVersionId = decision.LocalMovie.MovieVersionId;
+            item.MovieVersionRevision = decision.LocalMovie.MovieVersionRevision;
+            item.ExpectedMovieFileId = decision.LocalMovie.ExpectedMovieFileId;
 
             item.Quality = decision.LocalMovie.Quality;
             item.Size = _diskProvider.GetFileSize(decision.LocalMovie.Path);
@@ -377,7 +385,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
                 item.Movie = decision.LocalMovie.Movie;
 
                 item.CustomFormats = _localMovieFormatCalculator.ParseMovieCustomFormats(decision.LocalMovie);
-                item.CustomFormatScore = item.Movie.QualityProfile?.CalculateCustomFormatScore(item.CustomFormats) ?? 0;
+                item.CustomFormatScore = (decision.LocalMovie.VersionProfile ?? item.Movie.QualityProfile)?.CalculateCustomFormatScore(item.CustomFormats) ?? 0;
             }
 
             return item;
@@ -399,9 +407,37 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
             item.Size = _diskProvider.GetFileSize(item.Path);
             item.Rejections = Enumerable.Empty<ImportRejection>();
             item.MovieFileId = movieFile.Id;
+            item.MovieVersionId = movieFile.MovieVersionId;
+            item.MovieVersionRevision = movie.Versions.SingleOrDefault(v => v.Id == movieFile.MovieVersionId)?.Revision;
+            item.ExpectedMovieFileId = movieFile.MovieVersionId.HasValue ? movieFile.Id : null;
             item.CustomFormats = _formatCalculator.ParseCustomFormat(movieFile, movie);
 
             return item;
+        }
+
+        private void SelectVersion(LocalMovie local, int? versionId, int? revision, int? expectedFileId)
+        {
+            if (!versionId.HasValue)
+            {
+                if (revision.HasValue || expectedFileId.HasValue)
+                {
+                    throw new CommandFailedException("Choose the movie version before confirming a replacement.");
+                }
+
+                return;
+            }
+
+            var version = local.Movie.Versions.SingleOrDefault(v => v.Id == versionId);
+            if (version == null)
+            {
+                throw new CommandFailedException("The selected version does not belong to this movie. Refresh Manual Import.");
+            }
+
+            local.MovieVersionId = versionId;
+            local.MovieVersionRevision = revision;
+            local.ExpectedMovieFileId = expectedFileId;
+            local.VersionProfile = version.QualityProfile;
+            local.VersionFile = _mediaFileService.GetFilesByMovie(local.Movie.Id).SingleOrDefault(f => f.MovieVersionId == versionId);
         }
 
         public void Execute(ManualImportCommand message)
@@ -410,6 +446,7 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
 
             var imported = new List<ImportResult>();
             var importedTrackedDownload = new List<ManuallyImportedFile>();
+            var pending = new List<(LocalMovie Local, TrackedDownload Tracked)>();
 
             for (var i = 0; i < message.Files.Count; i++)
             {
@@ -447,8 +484,16 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
                     localMovie.SceneSource = !existingFile;
                 }
 
+                SelectVersion(localMovie, file.MovieVersionId, file.MovieVersionRevision, file.ExpectedMovieFileId);
+
                 // Augment movie file so imported files have all additional information an automatic import would
                 localMovie = _aggregationService.Augment(localMovie, trackedDownload?.DownloadItem);
+
+                if (localMovie.MovieVersionId.HasValue && localMovie.Quality?.ResolutionDetectionSource == QualityDetectionSource.MediaInfo &&
+                    localMovie.Quality.Quality.Resolution > 0 && localMovie.Quality.Quality.Resolution != file.Quality?.Quality?.Resolution)
+                {
+                    throw new CommandFailedException("The detected resolution of {0} differs from the selected quality. Review the file before importing.", file.Path);
+                }
 
                 // Apply the user-chosen values.
                 localMovie.Movie = movie;
@@ -462,13 +507,20 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
                 }
 
                 _localMovieFormatCalculator.UpdateMovieCustomFormats(localMovie);
+                pending.Add((localMovie, trackedDownload));
+            }
 
+            // A conflicting choice anywhere in the batch must fail before any file is moved.
+            _versionImports.ValidateBatch(pending.Select(item => item.Local).ToList());
+
+            foreach (var (localMovie, trackedDownload) in pending)
+            {
                 // TODO: Cleanup non-tracked downloads
                 var importDecision = new ImportDecision(localMovie);
 
                 if (trackedDownload == null)
                 {
-                    imported.AddRange(_importApprovedMovie.Import(new List<ImportDecision> { importDecision }, !existingFile, null, message.ImportMode));
+                    imported.AddRange(_importApprovedMovie.Import(new List<ImportDecision> { importDecision }, !localMovie.ExistingFile, null, message.ImportMode));
                 }
                 else
                 {
@@ -489,11 +541,16 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
             foreach (var groupedTrackedDownload in importedTrackedDownload.GroupBy(i => i.TrackedDownload.DownloadItem.DownloadId).ToList())
             {
                 var trackedDownload = groupedTrackedDownload.First().TrackedDownload;
+                if (groupedTrackedDownload.Any(i => i.ImportResult.Result != ImportResultType.Imported))
+                {
+                    continue;
+                }
 
                 var importMovie = groupedTrackedDownload.First().ImportResult.ImportDecision.LocalMovie.Movie;
-                var outputPath = trackedDownload.ImportItem.OutputPath.FullPath;
+                var outputPath = trackedDownload.ImportItem?.OutputPath.FullPath;
 
-                if (_diskProvider.FolderExists(outputPath))
+                if (!groupedTrackedDownload.Any(i => i.ImportResult.ImportDecision.LocalMovie.MovieVersionId.HasValue) &&
+                    outputPath.IsNotNullOrWhiteSpace() && _diskProvider.FolderExists(outputPath))
                 {
                     if (_downloadedMovieImportService.ShouldDeleteFolder(
                             new DirectoryInfo(outputPath),
@@ -508,6 +565,15 @@ namespace NzbDrone.Core.MediaFiles.MovieImport.Manual
                     trackedDownload.State = TrackedDownloadState.Imported;
                     _eventAggregator.PublishEvent(new DownloadCompletedEvent(trackedDownload, importMovie.Id));
                 }
+            }
+
+            var errors = imported.Where(i => i.Result != ImportResultType.Imported && i.ImportDecision.LocalMovie.MovieVersionId.HasValue)
+                                 .SelectMany(i => i.Errors)
+                                 .Distinct()
+                                 .ToList();
+            if (errors.Count > 0)
+            {
+                throw new CommandFailedException("{0}", string.Join(" ", errors));
             }
         }
     }

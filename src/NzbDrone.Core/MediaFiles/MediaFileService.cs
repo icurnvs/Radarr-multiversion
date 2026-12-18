@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using NzbDrone.Common;
+using NzbDrone.Core.History;
 using NzbDrone.Core.MediaFiles.Events;
 using NzbDrone.Core.Messaging.Events;
 using NzbDrone.Core.Movies;
@@ -12,6 +13,7 @@ namespace NzbDrone.Core.MediaFiles
     public interface IMediaFileService
     {
         MovieFile Add(MovieFile movieFile);
+        MovieFile Replace(MovieFile movieFile, MovieFile previous, int expectedRevision, MovieHistory history);
         void Update(MovieFile movieFile);
         void Update(List<MovieFile> movieFile);
         void Delete(MovieFile movieFile, DeleteMediaFileReason reason);
@@ -49,6 +51,21 @@ namespace NzbDrone.Core.MediaFiles
 
             _eventAggregator.PublishEvent(new MovieFileAddedEvent(addedFile));
 
+            return addedFile;
+        }
+
+        public MovieFile Replace(MovieFile movieFile, MovieFile previous, int expectedRevision, MovieHistory history)
+        {
+            var addedFile = _mediaFileRepository.Replace(movieFile, previous?.Id ?? 0, expectedRevision, history);
+            addedFile.Movie ??= movieFile.Movie;
+            if (previous != null)
+            {
+                previous.Movie = movieFile.Movie;
+                previous.Path = Path.Combine(previous.Movie.Path, previous.RelativePath);
+                _eventAggregator.PublishEvent(new MovieFileDeletedEvent(previous, DeleteMediaFileReason.Upgrade));
+            }
+
+            _eventAggregator.PublishEvent(new MovieFileAddedEvent(addedFile));
             return addedFile;
         }
 

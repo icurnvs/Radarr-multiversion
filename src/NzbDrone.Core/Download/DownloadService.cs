@@ -11,6 +11,7 @@ using NzbDrone.Core.Download.Pending;
 using NzbDrone.Core.Exceptions;
 using NzbDrone.Core.Indexers;
 using NzbDrone.Core.Messaging.Events;
+using NzbDrone.Core.Movies;
 using NzbDrone.Core.Parser.Model;
 
 namespace NzbDrone.Core.Download
@@ -29,6 +30,7 @@ namespace NzbDrone.Core.Download
         private readonly IRateLimitService _rateLimitService;
         private readonly IEventAggregator _eventAggregator;
         private readonly ISeedConfigProvider _seedConfigProvider;
+        private readonly IMovieService _movieService;
         private readonly Logger _logger;
 
         public DownloadService(IProvideDownloadClient downloadClientProvider,
@@ -38,6 +40,7 @@ namespace NzbDrone.Core.Download
                                IRateLimitService rateLimitService,
                                IEventAggregator eventAggregator,
                                ISeedConfigProvider seedConfigProvider,
+                               IMovieService movieService,
                                Logger logger)
         {
             _downloadClientProvider = downloadClientProvider;
@@ -47,11 +50,19 @@ namespace NzbDrone.Core.Download
             _rateLimitService = rateLimitService;
             _eventAggregator = eventAggregator;
             _seedConfigProvider = seedConfigProvider;
+            _movieService = movieService;
             _logger = logger;
         }
 
         public async Task DownloadReport(RemoteMovie remoteMovie, int? downloadClientId)
         {
+            // A cached interactive release may predate the user adding a second version.
+            if (remoteMovie.Movie?.RequiresVersionSelection == true ||
+                (remoteMovie.Movie?.Id > 0 && _movieService.GetMovie(remoteMovie.Movie.Id)?.RequiresVersionSelection == true))
+            {
+                throw new NzbDroneClientException(System.Net.HttpStatusCode.Conflict, "Select a movie version using Manual Import.");
+            }
+
             var filterBlockedClients = remoteMovie.Release.PendingReleaseReason == PendingReleaseReason.DownloadClientUnavailable;
 
             var tags = remoteMovie.Movie?.Tags;

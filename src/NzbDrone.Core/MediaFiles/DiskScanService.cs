@@ -42,6 +42,7 @@ namespace NzbDrone.Core.MediaFiles
         private readonly IRootFolderService _rootFolderService;
         private readonly IUpdateMediaInfo _updateMediaInfoService;
         private readonly IEventAggregator _eventAggregator;
+        private readonly IVersionImportService _versionImport;
         private readonly Logger _logger;
 
         public DiskScanService(IDiskProvider diskProvider,
@@ -54,6 +55,7 @@ namespace NzbDrone.Core.MediaFiles
                                IRootFolderService rootFolderService,
                                IUpdateMediaInfo updateMediaInfoService,
                                IEventAggregator eventAggregator,
+                               IVersionImportService versionImport,
                                Logger logger)
         {
             _diskProvider = diskProvider;
@@ -66,6 +68,7 @@ namespace NzbDrone.Core.MediaFiles
             _rootFolderService = rootFolderService;
             _updateMediaInfoService = updateMediaInfoService;
             _eventAggregator = eventAggregator;
+            _versionImport = versionImport;
             _logger = logger;
         }
 
@@ -75,6 +78,15 @@ namespace NzbDrone.Core.MediaFiles
         private static readonly Regex ExcludedFilesRegex = new Regex(@"^\.(_|unmanic|DS_Store$)|^Thumbs\.db$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
         public void Scan(Movie movie)
+        {
+            lock (MovieFileOperationLock.For(movie.Id))
+            {
+                _versionImport.Recover(movie);
+                ScanFiles(movie.Versions.Count > 0 ? _movieService.GetMovie(movie.Id) : movie);
+            }
+        }
+
+        private void ScanFiles(Movie movie)
         {
             var rootFolder = _rootFolderService.GetBestRootFolderPath(movie.Path);
 
@@ -131,7 +143,10 @@ namespace NzbDrone.Core.MediaFiles
             videoFilesStopwatch.Stop();
             _logger.Trace("Finished getting movie files for: {0} [{1}]", movie, videoFilesStopwatch.Elapsed);
 
-            CleanMediaFiles(movie, mediaFileList);
+            if (!movie.RequiresVersionSelection)
+            {
+                CleanMediaFiles(movie, mediaFileList);
+            }
 
             var movieFiles = _mediaFileService.GetFilesByMovie(movie.Id);
             var unmappedFiles = MediaFileService.FilterExistingFiles(mediaFileList, movieFiles, movie);
@@ -141,6 +156,15 @@ namespace NzbDrone.Core.MediaFiles
             decisionsStopwatch.Stop();
             _logger.Trace("Import decisions complete for: {0} [{1}]", movie, decisionsStopwatch.Elapsed);
             _importApprovedMovies.Import(decisions, false);
+
+            if (movie.RequiresVersionSelection)
+            {
+                // Discover new paths as unassigned before detaching the old paths.
+                // Never match a renamed file to a cut based only on size or title.
+                CleanMediaFiles(movie, mediaFileList);
+                movieFiles = _mediaFileService.GetFilesByMovie(movie.Id);
+                movie = _movieService.GetMovie(movie.Id);
+            }
 
             // Update existing files that have a different file size
             var fileInfoStopwatch = Stopwatch.StartNew();

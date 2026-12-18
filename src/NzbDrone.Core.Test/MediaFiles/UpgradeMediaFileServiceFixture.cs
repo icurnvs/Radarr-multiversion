@@ -56,6 +56,26 @@ namespace NzbDrone.Core.Test.MediaFiles
         }
 
         [Test]
+        public void should_never_recycle_a_file_if_a_second_version_was_added_after_the_import_decision()
+        {
+            GivenSingleMovieWithSingleMovieFile();
+            _localMovie.Movie.Id = 22;
+            _localMovie.Movie.Versions.Add(new MovieVersion { Id = 5, IsDefault = true, Revision = 1 });
+            _movieFile.MovieId = 22;
+            _movieFile.MovieVersionId = 5;
+            var current = new Movie { Id = 22, Path = _localMovie.Movie.Path, MovieFileId = 1 };
+            current.Versions.AddRange(_localMovie.Movie.Versions);
+            current.Versions.Add(new MovieVersion { Id = 7, Revision = 1 });
+            Mocker.GetMock<IMovieRepository>().Setup(m => m.Get(22)).Returns(current);
+
+            Assert.Throws<IOException>(() => Subject.UpgradeMovieFile(_movieFile, _localMovie));
+
+            Mocker.GetMock<IMediaFileService>().VerifyNoOtherCalls();
+            Mocker.GetMock<IRecycleBinProvider>().VerifyNoOtherCalls();
+            Mocker.GetMock<IMoveMovieFiles>().VerifyNoOtherCalls();
+        }
+
+        [Test]
         public void should_delete_single_movie_file_once()
         {
             GivenSingleMovieWithSingleMovieFile();

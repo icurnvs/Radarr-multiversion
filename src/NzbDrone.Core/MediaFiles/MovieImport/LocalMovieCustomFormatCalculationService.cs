@@ -34,9 +34,10 @@ public class LocalMovieCustomFormatCalculationService : ILocalMovieCustomFormatC
         var fileNameUsedForCustomFormatCalculation = _fileNameBuilder.BuildFileName(localMovie.Movie, localMovie.ToMovieFile());
         localMovie.CustomFormats = _formatCalculator.ParseCustomFormat(localMovie, fileNameUsedForCustomFormatCalculation);
         localMovie.FileNameUsedForCustomFormatCalculation = fileNameUsedForCustomFormatCalculation;
-        localMovie.CustomFormatScore = localMovie.Movie.QualityProfile?.CalculateCustomFormatScore(localMovie.CustomFormats) ?? 0;
+        var profile = localMovie.VersionProfile ?? localMovie.Movie.QualityProfile;
+        localMovie.CustomFormatScore = profile?.CalculateCustomFormatScore(localMovie.CustomFormats) ?? 0;
 
         localMovie.OriginalFileNameCustomFormats = _formatCalculator.ParseCustomFormat(localMovie, Path.GetFileName(localMovie.Path));
-        localMovie.OriginalFileNameCustomFormatScore = localMovie.Movie.QualityProfile?.CalculateCustomFormatScore(localMovie.OriginalFileNameCustomFormats) ?? 0;
+        localMovie.OriginalFileNameCustomFormatScore = profile?.CalculateCustomFormatScore(localMovie.OriginalFileNameCustomFormats) ?? 0;
     }
 }
